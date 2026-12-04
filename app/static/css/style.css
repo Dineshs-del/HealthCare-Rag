@@ -1,0 +1,46 @@
+
+body {
+    background-color: #f4f7fb;
+    font-family: Arial, sans-serif;
+    color: #263445;
+}
+
+.navbar {
+    background-color: #123b5d;
+}
+
+.hero-section {
+    background-color: #e4effa;
+    padding: 55px 25px;
+    border-radius: 15px;
+}
+
+.hero-section h1 {
+    color: #123b5d;
+    font-weight: 700;
+    margin-bottom: 20px;
+}
+
+.feature-card {
+    background-color: white;
+    padding: 28px;
+    border-radius: 12px;
+    height: 100%;
+    box-shadow: 0 3px 12px rgba(0, 0, 0, 0.06);
+    border-left: 5px solid #2878b5;
+}
+
+.feature-card h4 {
+    color: #123b5d;
+    margin-bottom: 12px;
+}
+
+.feature-card p {
+    color: #5d6b7a;
+    margin-bottom: 0;
+}
+
+footer {
+    color: #687787;
+    font-size: 14px;
+}
