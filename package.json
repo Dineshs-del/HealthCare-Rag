@@ -9,7 +9,7 @@
     "build": "tsc --noEmit",
     "lint": "tsc --noEmit",
     "seed:sample": "tsx src/scripts/seedSample.ts",
-    "test": "tsx src/tests/retrievalAndTimeline.test.ts && tsx src/tests/contradictionDetection.test.ts && tsx src/tests/aiSummary.test.ts && tsx src/tests/intakeAndPersistence.test.ts && tsx src/tests/staffWorkflows.test.ts"
+    "test": "tsx src/tests/retrievalAndTimeline.test.ts && tsx src/tests/contradictionDetection.test.ts && tsx src/tests/aiSummary.test.ts && tsx src/tests/intakeAndPersistence.test.ts && tsx src/tests/staffWorkflows.test.ts && tsx src/tests/clinicalVocabularies.test.ts"
   },
   "dependencies": {
     "dotenv": "^16.4.7",
