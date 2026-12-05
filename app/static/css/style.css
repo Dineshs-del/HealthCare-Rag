@@ -1,0 +1,107 @@
+
+body {
+    background-color: #f4f7fb;
+    font-family: Arial, sans-serif;
+    color: #263445;
+}
+
+.navbar {
+    background-color: #123b5d;
+}
+
+.hero-section {
+    background-color: #e4effa;
+    padding: 55px 25px;
+    border-radius: 15px;
+}
+
+.hero-section h1 {
+    color: #123b5d;
+    font-weight: 700;
+    margin-bottom: 20px;
+}
+
+.feature-card {
+    background-color: white;
+    padding: 28px;
+    border-radius: 12px;
+    height: 100%;
+    box-shadow: 0 3px 12px rgba(0, 0, 0, 0.06);
+    border-left: 5px solid #2878b5;
+}
+
+.feature-card h4 {
+    color: #123b5d;
+    margin-bottom: 12px;
+}
+
+.feature-card p {
+    color: #5d6b7a;
+    margin-bottom: 0;
+}
+
+footer {
+    color: #687787;
+    font-size: 14px;
+}
+
+/* Authentication and dashboard pages */
+.login-container {
+    max-width: 520px;
+    padding-top: 65px;
+    padding-bottom: 65px;
+}
+
+.login-card,
+.dashboard-card {
+    background: #ffffff;
+    padding: 35px;
+    border-radius: 15px;
+    box-shadow: 0 3px 18px rgba(0, 0, 0, 0.08);
+}
+
+.login-card h2,
+.dashboard-card h1,
+.dashboard-card h3 {
+    color: #123b5d;
+}
+
+.login-card .form-control {
+    padding: 11px 12px;
+}
+
+.dashboard-card {
+    max-width: 850px;
+    margin: 0 auto;
+}
+/* Admin dashboard */
+.admin-stat {
+    background: #ffffff;
+    border-radius: 12px;
+    padding: 22px 14px;
+    text-align: center;
+    height: 100%;
+    box-shadow: 0 2px 12px rgba(0, 0, 0, 0.06);
+}
+
+.admin-stat h2 {
+    color: #123b5d;
+    font-weight: 700;
+    margin-bottom: 5px;
+}
+
+.admin-stat p {
+    color: #64748b;
+    margin: 0;
+}
+
+.admin-section {
+    background: #ffffff;
+    border-radius: 14px;
+    padding: 25px;
+    box-shadow: 0 2px 12px rgba(0, 0, 0, 0.06);
+}
+
+.admin-section h3 {
+    color: #123b5d;
+}
