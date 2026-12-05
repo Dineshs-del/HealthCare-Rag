@@ -1,0 +1,5 @@
+{
+  "name": "Healthcare RAG Platform",
+  "description": "Permission-Aware Multi-Tenant Healthcare Platform",
+  "requestFramePermissions": []
+}

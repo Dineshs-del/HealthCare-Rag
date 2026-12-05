@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title><%= needs_setup ? "Account Setup" : "Login" %> | Healthcare RAG Platform</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body>
+    <nav class="navbar navbar-dark">
+        <div class="container">
+            <a class="navbar-brand fw-bold" href="/">Healthcare RAG Platform</a>
+        </div>
+    </nav>
+
+    <main class="container login-container">
+        <div class="login-card">
+            <% if (needs_setup) { %>
+            <h2 class="text-center mb-2">Initial Account Setup</h2>
+            <p class="text-center text-muted mb-4">
+                No accounts or records exist yet. Enter your hospital and administrator details to get started.
+            </p>
+
+            <% if (error) { %>
+            <div class="alert alert-danger" role="alert"><%= error %></div>
+            <% } %>
+
+            <form method="post" action="/setup-account">
+                <input type="hidden" name="csrf_token" value="<%= csrf_token %>">
+
+                <div class="mb-3">
+                    <label for="hospital_name" class="form-label">Hospital Name</label>
+                    <input
+                        type="text"
+                        class="form-control"
+                        id="hospital_name"
+                        name="hospital_name"
+                        placeholder="e.g. General Medical Center"
+                        required
+                    >
+                </div>
+
+                <div class="mb-3">
+                    <label for="hospital_code" class="form-label">Hospital Code</label>
+                    <input
+                        type="text"
+                        class="form-control"
+                        id="hospital_code"
+                        name="hospital_code"
+                        placeholder="e.g. HOSP001"
+                        maxlength="32"
+                        required
+                    >
+                </div>
+
+                <div class="mb-3">
+                    <label for="full_name" class="form-label">Admin Full Name</label>
+                    <input
+                        type="text"
+                        class="form-control"
+                        id="full_name"
+                        name="full_name"
+                        required
+                    >
+                </div>
+
+                <div class="mb-3">
+                    <label for="email" class="form-label">Admin Email Address</label>
+                    <input
+                        type="email"
+                        class="form-control"
+                        id="email"
+                        name="email"
+                        autocomplete="username"
+                        required
+                    >
+                </div>
+
+                <div class="mb-4">
+                    <label for="password" class="form-label">Admin Password</label>
+                    <input
+                        type="password"
+                        class="form-control"
+                        id="password"
+                        name="password"
+                        minlength="12"
+                        autocomplete="new-password"
+                        required
+                    >
+                    <div class="form-text">Minimum 12 non-whitespace characters.</div>
+                </div>
+
+                <button type="submit" class="btn btn-primary w-100">
+                    Create Account &amp; Continue
+                </button>
+            </form>
+            <% } else { %>
+            <h2 class="text-center mb-2">Welcome Back</h2>
+            <p class="text-center text-muted mb-4">Sign in to your secure healthcare account.</p>
+
+            <% if (error) { %>
+            <div class="alert alert-danger" role="alert"><%= error %></div>
+            <% } %>
+
+            <form method="post" action="/login">
+                <input type="hidden" name="csrf_token" value="<%= csrf_token %>">
+
+                <div class="mb-3">
+                    <label for="email" class="form-label">Email address</label>
+                    <input
+                        type="email"
+                        class="form-control"
+                        id="email"
+                        name="email"
+                        autocomplete="username"
+                        required
+                    >
+                </div>
+
+                <div class="mb-4">
+                    <label for="password" class="form-label">Password</label>
+                    <input
+                        type="password"
+                        class="form-control"
+                        id="password"
+                        name="password"
+                        autocomplete="current-password"
+                        required
+                    >
+                </div>
+
+                <button type="submit" class="btn btn-primary w-100">
+                    Sign In
+                </button>
+            </form>
+            <% } %>
+
+            <p class="text-center mt-4 mb-0">
+                <a href="/">Back to homepage</a>
+            </p>
+        </div>
+    </main>
+</body>
+</html>

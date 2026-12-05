@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Doctor Dashboard | Healthcare RAG</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body>
+<nav class="navbar navbar-dark">
+    <div class="container">
+        <a class="navbar-brand fw-bold" href="/">Healthcare RAG Platform</a>
+        <form method="post" action="/logout">
+            <input type="hidden" name="csrf_token" value="<%= csrf_token %>">
+            <button type="submit" class="btn btn-outline-light btn-sm">Logout</button>
+        </form>
+    </div>
+</nav>
+
+<main class="container py-5">
+    <div class="d-flex justify-content-between align-items-center flex-wrap mb-4">
+        <div>
+            <p class="text-muted mb-1">Doctor workspace</p>
+            <h1>Welcome, <%= user.full_name %></h1>
+            <p class="text-muted"><%= user.hospital_name %></p>
+        </div>
+        <span class="badge bg-primary fs-6">Doctor</span>
+    </div>
+
+    <div class="row g-3 mb-4">
+        <div class="col-md-4">
+            <div class="admin-stat">
+                <h2><%= stats.patients %></h2>
+                <p>Hospital Patients</p>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="admin-stat">
+                <h2><%= stats.records %></h2>
+                <p>Hospital Medical Records</p>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="admin-stat">
+                <h2><%= stats.shared_records %></h2>
+                <p>Shared With You</p>
+            </div>
+        </div>
+    </div>
+
+    <section class="dashboard-card mb-4">
+        <h3 class="mb-3">My Hospital Patients</h3>
+
+        <% if (patients.length > 0) { %>
+        <div class="table-responsive">
+            <table class="table table-hover align-middle">
+                <thead>
+                    <tr>
+                        <th>Patient ID</th>
+                        <th>Patient Name</th>
+                        <th>Hospital Patient Code</th>
+                        <th>Linked Date</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <% for (const patient of patients) { %>
+                    <tr>
+                        <td><%= patient.patient_id %></td>
+                        <td><%= patient.full_name %></td>
+                        <td><%= patient.local_patient_id || "—" %></td>
+                        <td><%= patient.linked_at || "—" %></td>
+                    </tr>
+                    <% } %>
+                </tbody>
+            </table>
+        </div>
+        <% } else { %>
+        <p class="text-muted mb-0">No patients are linked to this hospital.</p>
+        <% } %>
+    </section>
+
+    <section class="dashboard-card mb-4">
+        <h3 class="mb-3">Medical Records</h3>
+
+        <% if (records.length > 0) { %>
+        <div class="table-responsive">
+            <table class="table table-hover align-middle">
+                <thead>
+                    <tr>
+                        <th>Record ID</th>
+                        <th>Patient</th>
+                        <th>Record Title</th>
+                        <th>Record Type</th>
+                        <th>Record Date</th>
+                        <th>Action</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <% for (const record of records) { %>
+                    <tr>
+                        <td><%= record.record_id %></td>
+                        <td>
+                            <%= record.patient_name %>
+                            <br>
+                            <small class="text-muted">
+                                <%= record.local_patient_id || "—" %>
+                            </small>
+                        </td>
+                        <td><%= record.record_title %></td>
+                        <td><%= record.record_type %></td>
+                        <td><%= record.record_date || "—" %></td>
+                        <td>
+                            <a href="/doctor/records/<%= record.record_id %>"
+                               class="btn btn-sm btn-primary">
+                                View Record
+                            </a>
+                        </td>
+                    </tr>
+                    <% } %>
+                </tbody>
+            </table>
+        </div>
+        <% } else { %>
+        <p class="text-muted mb-0">No medical records are available for this hospital.</p>
+        <% } %>
+    </section>
+
+    <section class="dashboard-card">
+        <div class="d-flex justify-content-between align-items-center flex-wrap mb-3">
+            <h3 class="mb-0">Cross-Hospital Records</h3>
+            <span class="badge bg-info text-dark">Shared with you</span>
+        </div>
+
+        <% if (shared_records.length > 0) { %>
+        <div class="table-responsive">
+            <table class="table table-hover align-middle">
+                <thead>
+                    <tr>
+                        <th>Record ID</th>
+                        <th>Patient</th>
+                        <th>Owning Hospital</th>
+                        <th>Record Title</th>
+                        <th>Record Type</th>
+                        <th>Record Date</th>
+                        <th>Access</th>
+                        <th>Action</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <% for (const record of shared_records) { %>
+                    <tr>
+                        <td><%= record.record_id %></td>
+                        <td><%= record.patient_name %></td>
+                        <td>
+                            <%= record.owning_hospital_name %>
+                            <br>
+                            <span class="badge bg-info text-dark">Shared with you</span>
+                        </td>
+                        <td><%= record.record_title %></td>
+                        <td><%= record.record_type %></td>
+                        <td><%= record.record_date || "—" %></td>
+                        <td>
+                            <% if (record.permission === "view_and_analyze") { %>
+                            <span class="badge bg-success">View &amp; Analyze</span>
+                            <% } else { %>
+                            <span class="badge bg-secondary">View</span>
+                            <% } %>
+                        </td>
+                        <td>
+                            <a href="/doctor/records/<%= record.record_id %>"
+                               class="btn btn-sm btn-primary">
+                                View Record
+                            </a>
+                        </td>
+                    </tr>
+                    <% } %>
+                </tbody>
+            </table>
+        </div>
+        <% } else { %>
+        <p class="text-muted mb-0">No cross-hospital records are currently shared with you.</p>
+        <% } %>
+    </section>
+
+    <div class="alert alert-info mt-4">
+        <strong>Privacy notice:</strong>
+        Patient records are retrieved only after the system checks the
+        doctor's authorization and applicable patient consent. Access
+        decisions are recorded in the audit log.
+    </div>
+
+    <a href="/dashboard" class="btn btn-outline-secondary mt-2">Back to Account Dashboard</a>
+</main>
+</body>
+</html>
