@@ -1,0 +1,53 @@
+<%
+  const rawStatus = typeof status !== "undefined" ? String(status) : "";
+  const customLabel = typeof label !== "undefined" && label ? String(label) : rawStatus;
+  const s = rawStatus.toLowerCase();
+
+  let pillClass = "pill-neutral";
+  let iconName = "info";
+
+  if (
+    s === "active" ||
+    s === "allowed" ||
+    s === "in_range" ||
+    s === "verified_ok" ||
+    s === "verified" ||
+    s === "stable" ||
+    s === "view_and_analyze" ||
+    s === "live"
+  ) {
+    pillClass = "pill-ok";
+    iconName = "check";
+  } else if (
+    s === "scheduled" ||
+    s === "open" ||
+    s === "acknowledged" ||
+    s === "decreasing" ||
+    s === "shared"
+  ) {
+    pillClass = "pill-info";
+    iconName = "clock";
+  } else if (
+    s === "review" ||
+    s === "increasing" ||
+    s === "warning" ||
+    s === "limited"
+  ) {
+    pillClass = "pill-warn";
+    iconName = "alert";
+  } else if (
+    s === "revoked" ||
+    s === "denied" ||
+    s === "high" ||
+    s === "low" ||
+    s === "mixed_units" ||
+    s === "danger"
+  ) {
+    pillClass = "pill-danger";
+    iconName = "alert";
+  }
+%>
+<span class="status-pill <%= pillClass %>">
+  <%- include("icon", { name: iconName, size: 13 }) %>
+  <span><%= customLabel %></span>
+</span>

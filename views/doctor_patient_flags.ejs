@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Possible Inconsistencies | Healthcare RAG Platform</title>
+    <link rel="stylesheet" href="/static/css/app.css">
+</head>
+<body>
+<%- include("partials/navbar", {
+    user,
+    csrf_token,
+    active_nav: "doctor_patient_flags",
+    sidebar_patient_id: flags_result ? flags_result.patient_id : null
+}) %>
+
+<nav class="breadcrumb-bar" aria-label="Breadcrumb">
+    <ol class="breadcrumb-list">
+        <li class="breadcrumb-item"><a href="/doctor">Doctor Dashboard</a></li>
+        <li class="breadcrumb-item"><a href="/doctor/patients">Hospital Patients</a></li>
+        <% if (flags_result && flags_result.patient_id) { %>
+        <li class="breadcrumb-item"><a href="/doctor/patients/<%= flags_result.patient_id %>"><%= flags_result.patient_name || "Patient" %></a></li>
+        <% } %>
+        <li class="breadcrumb-item" aria-current="page">Possible Inconsistencies</li>
+    </ol>
+</nav>
+
+<header class="page-header">
+    <div>
+        <div class="page-header-kicker">Doctor Workspace &middot; Contradiction Review (Rules R1&ndash;R10)</div>
+        <% if (flags_result && flags_result.patient_name) { %>
+        <h1 class="page-header-title"><%= flags_result.patient_name %> &mdash; Possible Inconsistencies</h1>
+        <% } else { %>
+        <h1 class="page-header-title">Possible Inconsistencies</h1>
+        <% } %>
+        <p class="page-header-subtitle">
+            Computed on demand strictly from records you are authorised to view. Review decisions apply only to your account.
+        </p>
+    </div>
+    <div class="page-header-actions">
+        <% if (flags_result && flags_result.patient_id && typeof can_upload_record !== "undefined" && can_upload_record) { %>
+        <a href="/staff/patients/<%= flags_result.patient_id %>/records/new" class="btn btn-secondary">
+            <%- include("components/icon", { name: "plus", size: 16 }) %>
+            <span>Add Record</span>
+        </a>
+        <% } %>
+        <% if (flags_result && flags_result.authorized_records_count > 0) { %>
+        <a href="/doctor/patients/<%= flags_result.patient_id %>" class="btn btn-secondary">
+            Patient Overview &amp; Search
+        </a>
+        <a href="/doctor/patients/<%= flags_result.patient_id %>/timeline" class="btn btn-secondary">
+            Longitudinal Timeline
+        </a>
+        <a href="/doctor/patients/<%= flags_result.patient_id %>/ai" class="btn btn-outline-success">
+            AI Summary
+        </a>
+        <% } %>
+        <a href="/doctor/patients" class="btn btn-secondary">Back to Patients</a>
+    </div>
+</header>
+
+<div class="alert alert-warning mb-4" role="status">
+    <div class="alert-body">
+        <strong>Verification required:</strong>
+        Automatically detected from documents. These are possible inconsistencies for you to verify against the source. They are not clinical conclusions.
+        <div class="small mt-1 mb-0">
+            Rule-based detection has both false positives and false negatives and relies on small starter vocabularies rather than a clinical database. Source records are never altered or deleted.
+        </div>
+    </div>
+</div>
+
+<% if (message) { %>
+<div class="alert alert-info" role="status" aria-live="polite">
+    <div class="alert-body"><%= message %></div>
+    <button type="button" class="btn btn-sm btn-ghost" data-alert-dismiss aria-label="Dismiss message">&times;</button>
+</div>
+<% } %>
+
+<% if (error) { %>
+<div class="alert alert-danger" role="alert">
+    <div class="alert-body"><%= error %></div>
+</div>
+<% } else if (!flags_result || flags_result.authorized_records_count === 0) { %>
+<section class="empty-state">
+    <div class="empty-state-icon">
+        <%- include("components/icon", { name: "shield", size: 26 }) %>
+    </div>
+    <h2 class="h4 mb-2">No Authorised Records Available</h2>
+    <p class="text-muted mb-0">
+        Patient consent is required before records can be checked for inconsistencies. No possible inconsistencies detected among the records you are authorised to view. This does not guarantee the records are consistent.
+    </p>
+</section>
+<% } else { %>
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
+    <div class="filter-tabs" role="group" aria-label="Filter flags">
+        <a href="/doctor/patients/<%= flags_result.patient_id %>/flags?filter=open"
+           class="filter-tab <%= flags_result.filter === 'open' ? 'is-active' : '' %>">
+            <span>Open</span>
+            <span class="tabular-nums">(<%= flags_result.open_count %>)</span>
+        </a>
+        <a href="/doctor/patients/<%= flags_result.patient_id %>/flags?filter=reviewed"
+           class="filter-tab <%= flags_result.filter === 'reviewed' ? 'is-active' : '' %>">
+            <span>Reviewed</span>
+            <span class="tabular-nums">(<%= flags_result.reviewed_count %>)</span>
+        </a>
+        <a href="/doctor/patients/<%= flags_result.patient_id %>/flags?filter=all"
+           class="filter-tab <%= flags_result.filter === 'all' ? 'is-active' : '' %>">
+            <span>All</span>
+            <span class="tabular-nums">(<%= flags_result.total_count %>)</span>
+        </a>
+    </div>
+    <span class="text-muted small tabular-nums">
+        Evaluated across <%= flags_result.authorized_records_count %> authorised record<%= flags_result.authorized_records_count === 1 ? "" : "s" %>
+    </span>
+</div>
+
+<% if (flags_result.total_count === 0) { %>
+<section class="empty-state">
+    <div class="empty-state-icon">
+        <%- include("components/icon", { name: "check", size: 26 }) %>
+    </div>
+    <h2 class="h4 mb-2">No Possible Inconsistencies Detected</h2>
+    <p class="text-muted mb-0">
+        No possible inconsistencies detected among the records you are authorised to view. This does not guarantee the records are consistent.
+    </p>
+</section>
+<% } else if (flags_result.all_flags.length === 0) { %>
+<section class="empty-state">
+    <div class="empty-state-icon">
+        <%- include("components/icon", { name: "info", size: 26 }) %>
+    </div>
+    <h2 class="h4 mb-2">No Flags Match This Filter</h2>
+    <p class="text-muted mb-0">
+        There are no <%= flags_result.filter %> flags right now.
+        <a href="/doctor/patients/<%= flags_result.patient_id %>/flags?filter=all">View all <%= flags_result.total_count %> flags</a>.
+    </p>
+</section>
+<% } else { %>
+    <% const groups = [
+        { key: "high", heading: "High-Priority Review", statusKey: "high", items: flags_result.high_flags },
+        { key: "review", heading: "Standard Review", statusKey: "review", items: flags_result.review_flags }
+    ]; %>
+
+    <% for (const group of groups) { %>
+        <% if (group.items.length === 0) continue; %>
+        <div class="mb-4">
+            <div class="d-flex align-items-center gap-2 mb-3">
+                <h2 class="h3 mb-0"><%= group.heading %></h2>
+                <%- include("components/status_pill", { status: group.statusKey, label: String(group.items.length) }) %>
+            </div>
+
+            <% for (const flag of group.items) { %>
+            <section class="dashboard-card mb-4" id="flag-<%= flag.fingerprint %>">
+                <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-2">
+                    <div>
+                        <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+                            <%- include("components/status_pill", {
+                                status: flag.severity === "high" ? "high" : "review",
+                                label: flag.severity === "high" ? "High Severity" : "Review"
+                            }) %>
+                            <span class="status-pill pill-neutral"><%= flag.rule_id %> &middot; Rule</span>
+                            <% if (!flag.review) { %>
+                            <%- include("components/status_pill", { status: "open", label: "Open" }) %>
+                            <% } else if (flag.review.status === "acknowledged") { %>
+                            <%- include("components/status_pill", { status: "acknowledged", label: "Acknowledged" }) %>
+                            <% } else if (flag.review.status === "verified_ok") { %>
+                            <%- include("components/status_pill", { status: "verified_ok", label: "Verified (no issue)" }) %>
+                            <% } else { %>
+                            <%- include("components/status_pill", { status: "neutral", label: "Dismissed" }) %>
+                            <% } %>
+                        </div>
+                        <h3 class="h4 mb-1"><%= flag.title %></h3>
+                    </div>
+                </div>
+
+                <p class="mb-2"><%= flag.neutral_description %></p>
+                <p class="small text-muted mb-3">
+                    <strong>Why it was flagged:</strong> <%= flag.why_flagged %>
+                </p>
+
+                <div class="row mb-3">
+                    <% for (const ev of flag.evidence) { %>
+                    <div class="col-md-6">
+                        <div class="border rounded p-3" style="background-color: var(--bg-surface-subtle); height: 100%;">
+                            <div class="d-flex justify-content-between align-items-start gap-2 mb-1">
+                                <a href="<%= ev.link %>" class="fw-semibold">
+                                    <%= ev.record_title %>
+                                </a>
+                                <span class="status-pill pill-neutral tabular-nums">
+                                    <%= ev.record_date || "Undated" %>
+                                </span>
+                            </div>
+                            <div class="small text-muted mb-2">
+                                <%= ev.hospital_name %><%= ev.source_page ? " · Page " + ev.source_page : "" %>
+                            </div>
+                            <div class="small bg-white border rounded p-2 mb-2">
+                                <code><%= ev.source_snippet %></code>
+                            </div>
+                            <a href="<%= ev.link %>" class="btn btn-sm btn-secondary">
+                                Open Source Record
+                            </a>
+                        </div>
+                    </div>
+                    <% } %>
+                </div>
+
+                <% if (flag.review) { %>
+                <div class="alert alert-secondary py-2 px-3 small mb-3">
+                    <div class="alert-body">
+                        <strong>Your previous decision:</strong>
+                        <% if (flag.review.status === "acknowledged") { %>
+                        Acknowledged
+                        <% } else if (flag.review.status === "verified_ok") { %>
+                        Verified (no issue)
+                        <% } else { %>
+                        Dismissed
+                        <% } %>
+                        on <code><%= flag.review.decided_at %></code>
+                        <% if (flag.review.reason) { %>
+                        <div class="mt-1"><strong>Reason:</strong> <%= flag.review.reason %></div>
+                        <% } %>
+                    </div>
+                </div>
+                <% } %>
+
+                <div class="border-top pt-3">
+                    <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+                        <form method="post" action="/doctor/patients/<%= flags_result.patient_id %>/flags/review" class="d-inline">
+                            <input type="hidden" name="csrf_token" value="<%= csrf_token %>">
+                            <input type="hidden" name="flag_fingerprint" value="<%= flag.fingerprint %>">
+                            <input type="hidden" name="filter" value="<%= flags_result.filter %>">
+                            <input type="hidden" name="status" value="acknowledged">
+                            <button type="submit" class="btn btn-sm btn-secondary" data-loading-text="Saving...">Acknowledge</button>
+                        </form>
+
+                        <form method="post" action="/doctor/patients/<%= flags_result.patient_id %>/flags/review" class="d-inline">
+                            <input type="hidden" name="csrf_token" value="<%= csrf_token %>">
+                            <input type="hidden" name="flag_fingerprint" value="<%= flag.fingerprint %>">
+                            <input type="hidden" name="filter" value="<%= flags_result.filter %>">
+                            <input type="hidden" name="status" value="verified_ok">
+                            <button type="submit" class="btn btn-sm btn-outline-success" data-loading-text="Saving...">Mark verified (no issue)</button>
+                        </form>
+
+                        <%- include("components/confirm_button", {
+                            dialog_id: "dismiss-dlg-" + flag.fingerprint,
+                            button_label: "Dismiss (Modal)",
+                            button_class: "btn btn-sm btn-outline-danger",
+                            dialog_title: "Dismiss Inconsistency Flag (" + flag.rule_id + ")",
+                            dialog_message: "Provide a short clinical verification reason to dismiss this flag for your account.",
+                            action: "/doctor/patients/" + flags_result.patient_id + "/flags/review",
+                            csrf_token: csrf_token,
+                            require_reason: true,
+                            hidden_inputs: [
+                                { name: "flag_fingerprint", value: flag.fingerprint },
+                                { name: "filter", value: flags_result.filter },
+                                { name: "status", value: "dismissed" }
+                            ]
+                        }) %>
+                    </div>
+
+                    <form method="post" action="/doctor/patients/<%= flags_result.patient_id %>/flags/review" class="row align-items-center mt-2">
+                        <input type="hidden" name="csrf_token" value="<%= csrf_token %>">
+                        <input type="hidden" name="flag_fingerprint" value="<%= flag.fingerprint %>">
+                        <input type="hidden" name="filter" value="<%= flags_result.filter %>">
+                        <input type="hidden" name="status" value="dismissed">
+                        <div class="col-md-8">
+                            <label for="reason-<%= flag.fingerprint %>" class="visually-hidden">Reason for dismissing</label>
+                            <input
+                                type="text"
+                                id="reason-<%= flag.fingerprint %>"
+                                name="reason"
+                                class="form-control form-control-sm"
+                                placeholder="Reason required to dismiss (e.g., confirmed against source chart)..."
+                                required
+                            >
+                        </div>
+                        <div class="col-md-4">
+                            <button type="submit" class="btn btn-sm btn-outline-danger w-100" data-loading-text="Dismissing...">Dismiss with Reason</button>
+                        </div>
+                    </form>
+                </div>
+
+                <% if (flag.limitations && flag.limitations.length > 0) { %>
+                <details class="mt-3 small text-muted">
+                    <summary style="cursor: pointer;">Known limitations for <%= flag.rule_id %></summary>
+                    <ul class="mt-2 mb-0">
+                        <% for (const lim of flag.limitations) { %>
+                        <li><%= lim %></li>
+                        <% } %>
+                    </ul>
+                </details>
+                <% } %>
+            </section>
+            <% } %>
+        </div>
+    <% } %>
+<% } %>
+<% } %>
+
+<%- include("partials/footer") %>
+</body>
+</html>

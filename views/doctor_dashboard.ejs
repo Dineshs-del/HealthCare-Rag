@@ -3,194 +3,263 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Doctor Dashboard | Healthcare RAG</title>
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
-    <link rel="stylesheet" href="/static/css/style.css">
+    <title>Doctor Dashboard | Healthcare RAG Platform</title>
+    <link rel="stylesheet" href="/static/css/app.css">
 </head>
 <body>
-<nav class="navbar navbar-dark">
-    <div class="container">
-        <a class="navbar-brand fw-bold" href="/">Healthcare RAG Platform</a>
-        <form method="post" action="/logout">
-            <input type="hidden" name="csrf_token" value="<%= csrf_token %>">
-            <button type="submit" class="btn btn-outline-light btn-sm">Logout</button>
-        </form>
-    </div>
+<%- include("partials/navbar", { user, csrf_token, active_nav: "doctor_dashboard" }) %>
+
+<nav class="breadcrumb-bar" aria-label="Breadcrumb">
+    <ol class="breadcrumb-list">
+        <li class="breadcrumb-item"><a href="/dashboard">Account</a></li>
+        <li class="breadcrumb-item" aria-current="page">Doctor Dashboard</li>
+    </ol>
 </nav>
 
-<main class="container py-5">
-    <div class="d-flex justify-content-between align-items-center flex-wrap mb-4">
+<header class="page-header">
+    <div>
+        <div class="page-header-kicker">Doctor Workspace &middot; <%= user.hospital_name %></div>
+        <h1 class="page-header-title">Welcome, <%= user.full_name %></h1>
+        <p class="page-header-subtitle">
+            Manage patients in your hospital and review clinical records for which the patient has granted you consent.
+        </p>
+    </div>
+    <div class="page-header-actions">
+        <a href="/doctor/patients" class="btn btn-primary">
+            <%- include("components/icon", { name: "users", size: 16 }) %>
+            <span>Hospital Patients &amp; Onboarding</span>
+        </a>
+        <a href="/dashboard" class="btn btn-secondary">Account Profile</a>
+    </div>
+</header>
+
+<% if (message) { %>
+<div class="alert alert-info mb-4" role="status" aria-live="polite">
+    <div class="alert-body"><%= message %></div>
+    <button type="button" class="btn btn-sm btn-ghost" data-alert-dismiss aria-label="Dismiss message">&times;</button>
+</div>
+<% } %>
+
+<% if (error) { %>
+<div class="alert alert-danger mb-4" role="alert">
+    <div class="alert-body"><%= error %></div>
+</div>
+<% } %>
+
+<section aria-label="Doctor workspace metrics" class="stat-grid">
+    <%- include("components/stat_card", { label: "Hospital Patients", value: stats.patients, meta: "Patients registered at " + user.hospital_name, icon: "user" }) %>
+    <%- include("components/stat_card", { label: "Authorised Hospital Records", value: stats.records, meta: "Same-hospital records you may view", icon: "file" }) %>
+    <%- include("components/stat_card", { label: "Cross-Hospital Consents", value: stats.shared_records, meta: "Active cross-hospital patient consents", icon: "shield" }) %>
+</section>
+
+<section class="dashboard-card mb-4">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
         <div>
-            <p class="text-muted mb-1">Doctor workspace</p>
-            <h1>Welcome, <%= user.full_name %></h1>
-            <p class="text-muted"><%= user.hospital_name %></p>
+            <h2 class="h4 mb-0">My Hospital Patients</h2>
+            <p class="text-muted small mb-0">Patients registered in <%= user.hospital_name %>. Consent status shows your current access without revealing hidden record counts.</p>
         </div>
-        <span class="badge bg-primary fs-6">Doctor</span>
-    </div>
-
-    <div class="row g-3 mb-4">
-        <div class="col-md-4">
-            <div class="admin-stat">
-                <h2><%= stats.patients %></h2>
-                <p>Hospital Patients</p>
-            </div>
-        </div>
-        <div class="col-md-4">
-            <div class="admin-stat">
-                <h2><%= stats.records %></h2>
-                <p>Hospital Medical Records</p>
-            </div>
-        </div>
-        <div class="col-md-4">
-            <div class="admin-stat">
-                <h2><%= stats.shared_records %></h2>
-                <p>Shared With You</p>
-            </div>
+        <div class="d-flex align-items-center gap-2">
+            <a href="/doctor/patients" class="btn btn-sm btn-secondary">Search &amp; Register Patients</a>
+            <span class="text-muted small tabular-nums"><%= patients.length %> patient<%= patients.length === 1 ? "" : "s" %></span>
         </div>
     </div>
 
-    <section class="dashboard-card mb-4">
-        <h3 class="mb-3">My Hospital Patients</h3>
+    <% if (patients.length > 0) { %>
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+            <thead>
+                <tr>
+                    <th>Patient ID</th>
+                    <th>Patient Name</th>
+                    <th>Hospital Patient Code</th>
+                    <th>Your Consent Status</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                <% for (const patient of patients) { %>
+                <tr>
+                    <td class="tabular-nums">#<%= patient.patient_id %></td>
+                    <td>
+                        <a href="/doctor/patients/<%= patient.patient_id %>" class="fw-semibold"><%= patient.full_name %></a>
+                    </td>
+                    <td><code><%= patient.local_patient_id || "—" %></code></td>
+                    <td>
+                        <% if (patient.consent_status === "Active") { %>
+                        <%- include("components/status_pill", { status: "active", label: "Active" }) %>
+                        <% } else if (patient.consent_status === "Scheduled") { %>
+                        <%- include("components/status_pill", { status: "scheduled", label: "Scheduled" }) %>
+                        <% } else if (patient.consent_status === "Expired") { %>
+                        <%- include("components/status_pill", { status: "expired", label: "Expired" }) %>
+                        <% } else if (patient.consent_status === "Revoked") { %>
+                        <%- include("components/status_pill", { status: "revoked", label: "Revoked" }) %>
+                        <% } else { %>
+                        <%- include("components/status_pill", { status: "neutral", label: "No consent" }) %>
+                        <% } %>
+                    </td>
+                    <td>
+                        <div class="d-flex flex-wrap gap-2">
+                            <a href="/doctor/patients/<%= patient.patient_id %>" class="btn btn-sm btn-primary">
+                                Overview &amp; Search
+                            </a>
+                            <a href="/staff/patients/<%= patient.patient_id %>/records/new" class="btn btn-sm btn-secondary">
+                                + Add Record
+                            </a>
+                            <a href="/doctor/patients/<%= patient.patient_id %>/timeline" class="btn btn-sm btn-secondary">
+                                Timeline
+                            </a>
+                            <a href="/doctor/patients/<%= patient.patient_id %>/flags" class="btn btn-sm btn-outline-danger">
+                                Flags
+                            </a>
+                            <a href="/doctor/patients/<%= patient.patient_id %>/ai" class="btn btn-sm btn-outline-success">
+                                AI Summary
+                            </a>
+                        </div>
+                    </td>
+                </tr>
+                <% } %>
+            </tbody>
+        </table>
+    </div>
+    <% } else { %>
+    <%- include("components/empty_state", {
+        title: "No Hospital Patients Registered Yet",
+        description: "No patients are registered in your hospital yet. Register a patient on the Hospital Patients page to upload clinical records, or wait for an existing patient to grant you consent.",
+        icon: "user",
+        cta_href: "/doctor/patients",
+        cta_label: "Open Hospital Patients"
+    }) %>
+    <% } %>
+</section>
 
-        <% if (patients.length > 0) { %>
-        <div class="table-responsive">
-            <table class="table table-hover align-middle">
-                <thead>
-                    <tr>
-                        <th>Patient ID</th>
-                        <th>Patient Name</th>
-                        <th>Hospital Patient Code</th>
-                        <th>Linked Date</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    <% for (const patient of patients) { %>
-                    <tr>
-                        <td><%= patient.patient_id %></td>
-                        <td><%= patient.full_name %></td>
-                        <td><%= patient.local_patient_id || "—" %></td>
-                        <td><%= patient.linked_at || "—" %></td>
-                    </tr>
-                    <% } %>
-                </tbody>
-            </table>
+<section class="dashboard-card mb-4">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+        <div>
+            <h2 class="h4 mb-0">Authorised Same-Hospital Records</h2>
+            <p class="text-muted small mb-0">Clinical documents in <%= user.hospital_name %> that you are currently authorised to view.</p>
         </div>
-        <% } else { %>
-        <p class="text-muted mb-0">No patients are linked to this hospital.</p>
-        <% } %>
-    </section>
+        <%- include("components/status_pill", { status: "active", label: stats.records + " authorised" }) %>
+    </div>
 
-    <section class="dashboard-card mb-4">
-        <h3 class="mb-3">Medical Records</h3>
+    <% if (records.length > 0) { %>
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+            <thead>
+                <tr>
+                    <th>Record ID</th>
+                    <th>Patient</th>
+                    <th>Record Title</th>
+                    <th>Record Type</th>
+                    <th>Record Date</th>
+                    <th>Action</th>
+                </tr>
+            </thead>
+            <tbody>
+                <% for (const record of records) { %>
+                <tr>
+                    <td class="tabular-nums">#<%= record.record_id %></td>
+                    <td>
+                        <div class="fw-semibold"><%= record.patient_name %></div>
+                        <div class="small text-muted"><code><%= record.local_patient_id || "—" %></code></div>
+                    </td>
+                    <td class="fw-semibold"><%= record.record_title %></td>
+                    <td><%= record.record_type %></td>
+                    <td class="tabular-nums"><%= record.record_date || "—" %></td>
+                    <td>
+                        <a href="/doctor/records/<%= record.record_id %>" class="btn btn-sm btn-primary">
+                            View Record
+                        </a>
+                    </td>
+                </tr>
+                <% } %>
+            </tbody>
+        </table>
+    </div>
+    <% } else { %>
+    <p class="text-muted mb-0">
+        No same-hospital records are currently authorised for your account. Uploaded records remain hidden until the patient grants consent in the Patient Portal.
+    </p>
+    <% } %>
+</section>
 
-        <% if (records.length > 0) { %>
-        <div class="table-responsive">
-            <table class="table table-hover align-middle">
-                <thead>
-                    <tr>
-                        <th>Record ID</th>
-                        <th>Patient</th>
-                        <th>Record Title</th>
-                        <th>Record Type</th>
-                        <th>Record Date</th>
-                        <th>Action</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    <% for (const record of records) { %>
-                    <tr>
-                        <td><%= record.record_id %></td>
-                        <td>
-                            <%= record.patient_name %>
-                            <br>
-                            <small class="text-muted">
-                                <%= record.local_patient_id || "—" %>
-                            </small>
-                        </td>
-                        <td><%= record.record_title %></td>
-                        <td><%= record.record_type %></td>
-                        <td><%= record.record_date || "—" %></td>
-                        <td>
-                            <a href="/doctor/records/<%= record.record_id %>"
-                               class="btn btn-sm btn-primary">
+<section class="dashboard-card mb-4">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+        <div>
+            <h2 class="h4 mb-0">Cross-Hospital Records Shared With You</h2>
+            <p class="text-muted small mb-0">Records from external hospitals where the patient granted you active consent.</p>
+        </div>
+        <%- include("components/status_pill", { status: "shared", label: "Shared with you" }) %>
+    </div>
+
+    <% if (shared_records.length > 0) { %>
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+            <thead>
+                <tr>
+                    <th>Record ID</th>
+                    <th>Patient</th>
+                    <th>Owning Hospital</th>
+                    <th>Record Title</th>
+                    <th>Record Type</th>
+                    <th>Record Date</th>
+                    <th>Access</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                <% for (const record of shared_records) { %>
+                <tr>
+                    <td class="tabular-nums">#<%= record.record_id %></td>
+                    <td class="fw-semibold"><%= record.patient_name %></td>
+                    <td>
+                        <div><%= record.owning_hospital_name %></div>
+                        <div class="mt-1">
+                            <%- include("components/status_pill", { status: "shared", label: "Shared with you" }) %>
+                        </div>
+                    </td>
+                    <td class="fw-semibold"><%= record.record_title %></td>
+                    <td><%= record.record_type %></td>
+                    <td class="tabular-nums"><%= record.record_date || "—" %></td>
+                    <td>
+                        <% if (record.permission === "view_and_analyze") { %>
+                        <%- include("components/status_pill", { status: "view_and_analyze", label: "View & Analyze" }) %>
+                        <% } else { %>
+                        <%- include("components/status_pill", { status: "neutral", label: "View" }) %>
+                        <% } %>
+                    </td>
+                    <td>
+                        <div class="d-flex flex-wrap gap-1">
+                            <a href="/doctor/records/<%= record.record_id %>" class="btn btn-sm btn-primary">
                                 View Record
                             </a>
-                        </td>
-                    </tr>
-                    <% } %>
-                </tbody>
-            </table>
-        </div>
-        <% } else { %>
-        <p class="text-muted mb-0">No medical records are available for this hospital.</p>
-        <% } %>
-    </section>
-
-    <section class="dashboard-card">
-        <div class="d-flex justify-content-between align-items-center flex-wrap mb-3">
-            <h3 class="mb-0">Cross-Hospital Records</h3>
-            <span class="badge bg-info text-dark">Shared with you</span>
-        </div>
-
-        <% if (shared_records.length > 0) { %>
-        <div class="table-responsive">
-            <table class="table table-hover align-middle">
-                <thead>
-                    <tr>
-                        <th>Record ID</th>
-                        <th>Patient</th>
-                        <th>Owning Hospital</th>
-                        <th>Record Title</th>
-                        <th>Record Type</th>
-                        <th>Record Date</th>
-                        <th>Access</th>
-                        <th>Action</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    <% for (const record of shared_records) { %>
-                    <tr>
-                        <td><%= record.record_id %></td>
-                        <td><%= record.patient_name %></td>
-                        <td>
-                            <%= record.owning_hospital_name %>
-                            <br>
-                            <span class="badge bg-info text-dark">Shared with you</span>
-                        </td>
-                        <td><%= record.record_title %></td>
-                        <td><%= record.record_type %></td>
-                        <td><%= record.record_date || "—" %></td>
-                        <td>
-                            <% if (record.permission === "view_and_analyze") { %>
-                            <span class="badge bg-success">View &amp; Analyze</span>
-                            <% } else { %>
-                            <span class="badge bg-secondary">View</span>
-                            <% } %>
-                        </td>
-                        <td>
-                            <a href="/doctor/records/<%= record.record_id %>"
-                               class="btn btn-sm btn-primary">
-                                View Record
+                            <a href="/doctor/patients/<%= record.patient_id %>/timeline" class="btn btn-sm btn-secondary">
+                                Timeline
                             </a>
-                        </td>
-                    </tr>
-                    <% } %>
-                </tbody>
-            </table>
-        </div>
-        <% } else { %>
-        <p class="text-muted mb-0">No cross-hospital records are currently shared with you.</p>
-        <% } %>
-    </section>
+                            <a href="/doctor/patients/<%= record.patient_id %>/flags" class="btn btn-sm btn-outline-danger">
+                                Flags
+                            </a>
+                            <a href="/doctor/patients/<%= record.patient_id %>/ai" class="btn btn-sm btn-outline-success">
+                                AI Summary
+                            </a>
+                        </div>
+                    </td>
+                </tr>
+                <% } %>
+            </tbody>
+        </table>
+    </div>
+    <% } else { %>
+    <p class="text-muted mb-0">No cross-hospital records are currently shared with you. Patients must grant active consent before external records appear here.</p>
+    <% } %>
+</section>
 
-    <div class="alert alert-info mt-4">
+<div class="alert alert-info mb-0">
+    <div class="alert-body">
         <strong>Privacy notice:</strong>
-        Patient records are retrieved only after the system checks the
-        doctor's authorization and applicable patient consent. Access
-        decisions are recorded in the audit log.
+        Patient records are retrieved only after the system verifies your authorization and applicable patient consent. Every access decision is recorded in the audit log.
     </div>
+</div>
 
-    <a href="/dashboard" class="btn btn-outline-secondary mt-2">Back to Account Dashboard</a>
-</main>
+<%- include("partials/footer") %>
 </body>
 </html>

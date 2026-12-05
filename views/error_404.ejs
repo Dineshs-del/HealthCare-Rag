@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Page Not Found (404) | Healthcare RAG Platform</title>
+    <link rel="stylesheet" href="/static/css/app.css">
+</head>
+<body>
+<%- include("partials/navbar", { user: typeof user !== "undefined" ? user : null, csrf_token: typeof csrf_token !== "undefined" ? csrf_token : "" }) %>
+
+<section class="empty-state mt-4">
+    <div class="empty-state-icon">
+        <%- include("components/icon", { name: "search", size: 26 }) %>
+    </div>
+    <div class="mb-2">
+        <%- include("components/status_pill", { status: "warning", label: "404 Not Found" }) %>
+    </div>
+    <h1 class="h2 mb-2">Resource Not Found</h1>
+    <p class="text-muted mb-4">
+        <%= (typeof message !== "undefined" && message) ? message : "The requested page or clinical record could not be found." %>
+    </p>
+    <div class="d-flex justify-content-center gap-2 flex-wrap">
+        <a href="/dashboard" class="btn btn-primary">Return to Workspace</a>
+        <a href="/" class="btn btn-secondary">Homepage</a>
+    </div>
+</section>
+
+<%- include("partials/footer") %>
+</body>
+</html>

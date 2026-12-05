@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Patient Portal | Healthcare RAG Platform</title>
+    <link rel="stylesheet" href="/static/css/app.css">
+</head>
+<body>
+<%- include("partials/navbar", { user, csrf_token, active_nav: "patient_dashboard" }) %>
+
+<nav class="breadcrumb-bar" aria-label="Breadcrumb">
+    <ol class="breadcrumb-list">
+        <li class="breadcrumb-item"><a href="/dashboard">Account</a></li>
+        <li class="breadcrumb-item" aria-current="page">Patient Portal</li>
+    </ol>
+</nav>
+
+<header class="page-header">
+    <div>
+        <div class="page-header-kicker">Patient Portal</div>
+        <h1 class="page-header-title">Welcome, <%= user.full_name %></h1>
+        <p class="page-header-subtitle">
+            Review your medical records across hospitals, manage doctor consents, and audit every access attempt on your clinical information.
+        </p>
+    </div>
+    <div class="page-header-actions">
+        <a href="/patient/consents/new" class="btn btn-primary">
+            <%- include("components/icon", { name: "plus", size: 16 }) %>
+            <span>Grant New Consent</span>
+        </a>
+        <a href="/patient/records" class="btn btn-secondary">My Records</a>
+    </div>
+</header>
+
+<% if (message) { %>
+<div class="alert alert-info" role="status" aria-live="polite">
+    <div class="alert-body"><%= message %></div>
+    <button type="button" class="btn btn-sm btn-ghost" data-alert-dismiss aria-label="Dismiss message">&times;</button>
+</div>
+<% } %>
+
+<section aria-label="Patient consent and record metrics" class="stat-grid">
+    <%- include("components/stat_card", { label: "My Medical Records", value: stats.my_records, meta: "Documents linked to your profile", icon: "file" }) %>
+    <%- include("components/stat_card", { label: "Active Consents", value: stats.active_consents, meta: stats.scheduled_consents > 0 ? stats.scheduled_consents + " scheduled for future start" : "Currently valid doctor permissions", icon: "shield" }) %>
+    <%- include("components/stat_card", { label: "Expired or Revoked", value: stats.expired_or_revoked_consents, meta: "Historical consents no longer active", icon: "clock" }) %>
+    <%- include("components/stat_card", { label: "Audit Log Entries", value: stats.access_log_entries, meta: "Allowed and denied access events", icon: "check" }) %>
+</section>
+
+<div class="innovation-grid mb-4">
+    <article class="feature-card d-flex flex-column justify-content-between">
+        <div>
+            <div class="d-flex align-items-center gap-2 mb-2">
+                <%- include("components/icon", { name: "file", size: 19 }) %>
+                <h2 class="h4 mb-0">My Records</h2>
+            </div>
+            <p class="text-muted small mb-3">
+                View your medical records across hospitals and inspect which doctors currently hold active access on each document.
+            </p>
+        </div>
+        <a href="/patient/records" class="btn btn-sm btn-primary">Open My Records</a>
+    </article>
+
+    <article class="feature-card d-flex flex-column justify-content-between">
+        <div>
+            <div class="d-flex align-items-center gap-2 mb-2">
+                <%- include("components/icon", { name: "plus", size: 19 }) %>
+                <h2 class="h4 mb-0">Grant Consent</h2>
+            </div>
+            <p class="text-muted small mb-3">
+                Authorise a specific doctor to view or analyse one of your medical records for a defined UTC validity period.
+            </p>
+        </div>
+        <a href="/patient/consents/new" class="btn btn-sm btn-primary">Grant New Consent</a>
+    </article>
+
+    <article class="feature-card d-flex flex-column justify-content-between">
+        <div>
+            <div class="d-flex align-items-center gap-2 mb-2">
+                <%- include("components/icon", { name: "shield", size: 19 }) %>
+                <h2 class="h4 mb-0">My Consents</h2>
+            </div>
+            <p class="text-muted small mb-3">
+                Review Active, Scheduled, Expired, and Revoked consents, and revoke any active or scheduled permission immediately.
+            </p>
+        </div>
+        <a href="/patient/consents" class="btn btn-sm btn-secondary">Manage Consents</a>
+    </article>
+
+    <article class="feature-card d-flex flex-column justify-content-between">
+        <div>
+            <div class="d-flex align-items-center gap-2 mb-2">
+                <%- include("components/icon", { name: "clock", size: 19 }) %>
+                <h2 class="h4 mb-0">Access Log</h2>
+            </div>
+            <p class="text-muted small mb-3">
+                Inspect every allowed and denied access attempt on your records (<%= stats.access_log_entries %> entries recorded).
+            </p>
+        </div>
+        <a href="/patient/access-log" class="btn btn-sm btn-secondary">View Access Log</a>
+    </article>
+</div>
+
+<div class="alert alert-info mb-0">
+    <div class="alert-body">
+        <strong>Your consent controls access:</strong>
+        Revoking a consent immediately blocks future doctor access—including BM25 search, longitudinal timelines, contradiction flags, and AI summaries—while preserving your complete audit history.
+    </div>
+</div>
+
+<%- include("partials/footer") %>
+</body>
+</html>

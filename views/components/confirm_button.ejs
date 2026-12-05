@@ -1,0 +1,44 @@
+<%
+  const dlgId = typeof dialog_id !== "undefined" ? String(dialog_id) : "confirm-dlg";
+  const btnText = typeof button_label !== "undefined" ? String(button_label) : "Confirm";
+  const btnClass = typeof button_class !== "undefined" ? String(button_class) : "btn btn-sm btn-outline-danger";
+  const dlgTitle = typeof dialog_title !== "undefined" ? String(dialog_title) : "Confirm Action";
+  const dlgMessage = typeof dialog_message !== "undefined" ? String(dialog_message) : "Are you sure you want to proceed?";
+  const formAction = typeof action !== "undefined" ? String(action) : "#";
+  const csrfVal = typeof csrf_token !== "undefined" ? String(csrf_token) : "";
+  const hiddenFields = typeof hidden_inputs !== "undefined" && Array.isArray(hidden_inputs) ? hidden_inputs : [];
+  const needReason = typeof require_reason !== "undefined" && Boolean(require_reason);
+  const reasonLabel = typeof reason_label !== "undefined" ? String(reason_label) : "Reason (required)";
+  const reasonPlaceholder = typeof reason_placeholder !== "undefined" ? String(reason_placeholder) : "Document your clinical verification reason...";
+%>
+<button type="button" class="<%= btnClass %>" data-dialog-open="<%= dlgId %>">
+  <%= btnText %>
+</button>
+
+<dialog id="<%= dlgId %>" class="modal-dialog-native" aria-labelledby="<%= dlgId %>-title">
+  <h3 id="<%= dlgId %>-title" class="mb-2"><%= dlgTitle %></h3>
+  <p class="text-muted small mb-4"><%= dlgMessage %></p>
+  <form method="post" action="<%= formAction %>">
+    <input type="hidden" name="csrf_token" value="<%= csrfVal %>">
+    <% for (const field of hiddenFields) { %>
+    <input type="hidden" name="<%= field.name %>" value="<%= field.value %>">
+    <% } %>
+    <% if (needReason) { %>
+    <div class="form-group mb-4">
+      <label for="<%= dlgId %>-reason" class="form-label"><%= reasonLabel %></label>
+      <input
+        type="text"
+        id="<%= dlgId %>-reason"
+        name="reason"
+        class="form-control"
+        placeholder="<%= reasonPlaceholder %>"
+        required
+      >
+    </div>
+    <% } %>
+    <div class="d-flex justify-content-between align-items-center gap-2">
+      <button type="button" class="btn btn-secondary" data-dialog-close>Cancel</button>
+      <button type="submit" class="btn btn-danger" data-loading-text="Submitting..."><%= btnText %></button>
+    </div>
+  </form>
+</dialog>

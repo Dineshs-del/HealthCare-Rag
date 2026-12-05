@@ -3,6 +3,11 @@ import { store, utcNowIso } from "../store.js";
 import { AuthenticatedUser, hashPassword } from "../services/authService.js";
 import { isConsentCurrentlyValid } from "../services/consentService.js";
 import {
+  ALLOWED_BLOOD_GROUPS,
+  ALLOWED_SEX_VALUES,
+  createPatientLoginAccount,
+} from "../services/staffService.js";
+import {
   createCsrfToken,
   popFlashMessage,
   setFlashMessage,
@@ -28,6 +33,10 @@ adminRouter.get("/admin", (req, res) => {
     return res.redirect(303, "/login");
   }
 
+  if (admin.must_change_password) {
+    return res.redirect(303, "/account/change-password");
+  }
+
   const hospitalId = admin.hospital_id;
   const now = new Date();
 
@@ -38,14 +47,25 @@ adminRouter.get("/admin", (req, res) => {
   );
 
   const activeConsentIds = new Set<number>();
+  let anyConsentEverGrantedForHospital = false;
   for (const consent of store.patientConsents) {
-    if (consent.status !== "active") {
-      continue;
-    }
+    const rec =
+      consent.record_id !== null
+        ? store.medicalRecords.find((r) => r.record_id === consent.record_id)
+        : undefined;
     const matchesHospital =
       consent.granted_to_hospital_id === hospitalId ||
       (consent.granted_to_user_id !== null &&
-        doctorIdsInHospital.has(consent.granted_to_user_id));
+        doctorIdsInHospital.has(consent.granted_to_user_id)) ||
+      Boolean(rec && rec.hospital_id === hospitalId);
+
+    if (matchesHospital) {
+      anyConsentEverGrantedForHospital = true;
+    }
+
+    if (consent.status !== "active") {
+      continue;
+    }
 
     if (
       matchesHospital &&
@@ -63,14 +83,32 @@ adminRouter.get("/admin", (req, res) => {
     .filter((ph) => ph.hospital_id === hospitalId)
     .map((ph) => {
       const patient = store.patients.find((p) => p.patient_id === ph.patient_id);
+      const userLink = store.patientUserLinks.find(
+        (l) => l.patient_id === ph.patient_id
+      );
+      const linkedUser = userLink
+        ? store.users.find((u) => u.user_id === userLink.user_id)
+        : undefined;
       return {
         patient_id: ph.patient_id,
         full_name: patient ? patient.full_name : "Unknown",
+        date_of_birth: patient?.date_of_birth ?? null,
+        gender: patient?.gender ?? null,
+        blood_group: patient?.blood_group ?? null,
+        phone: patient?.phone ?? null,
+        email: patient?.email ?? null,
         local_patient_id: ph.local_patient_id,
         linked_at: ph.linked_at,
+        has_portal_login: Boolean(linkedUser),
+        portal_email: linkedUser ? linkedUser.email : null,
+        must_change_password: Boolean(linkedUser?.must_change_password),
       };
     })
     .sort((a, b) => a.full_name.localeCompare(b.full_name));
+
+  const hospitalRecords = store.medicalRecords.filter(
+    (r) => r.hospital_id === hospitalId && !r.is_withdrawn
+  );
 
   const stats = {
     doctors: doctors.length,
@@ -78,16 +116,65 @@ adminRouter.get("/admin", (req, res) => {
       (u) => u.hospital_id === hospitalId && u.is_active === 1
     ).length,
     patients: patients.length,
-    records: store.medicalRecords.filter((r) => r.hospital_id === hospitalId)
-      .length,
+    records: hospitalRecords.length,
     active_consents: activeConsentIds.size,
   };
+
+  const firstPatientId = patients.length > 0 ? patients[0].patient_id : null;
+  const gettingStartedItems = [
+    {
+      id: "hospital_created",
+      label: "Hospital created",
+      done: Boolean(admin.hospital_id),
+      href: "/admin",
+    },
+    {
+      id: "doctor_registered",
+      label: "Doctor registered",
+      done: doctors.length > 0,
+      href: "/admin#register-doctor-card",
+    },
+    {
+      id: "patient_registered",
+      label: "Patient registered",
+      done: patients.length > 0,
+      href: "/admin#register-patient-card",
+    },
+    {
+      id: "first_record_uploaded",
+      label: "First record uploaded",
+      done: hospitalRecords.length > 0,
+      href:
+        firstPatientId !== null
+          ? `/staff/patients/${firstPatientId}/records/new`
+          : "/admin#register-patient-card",
+    },
+    {
+      id: "first_consent_granted",
+      label: "First consent granted",
+      done: anyConsentEverGrantedForHospital,
+      href: "/patient/consents/new",
+    },
+  ];
+
+  const gettingStarted = {
+    items: gettingStartedItems,
+    completed_count: gettingStartedItems.filter((i) => i.done).length,
+    total_count: gettingStartedItems.length,
+    all_complete: gettingStartedItems.every((i) => i.done),
+  };
+
+  const todayIso = new Date().toISOString().slice(0, 10);
 
   return res.render("admin_dashboard", {
     user: admin,
     stats,
     doctors,
     patients,
+    getting_started: gettingStarted,
+    allowed_sex_values: ALLOWED_SEX_VALUES,
+    allowed_blood_groups: ALLOWED_BLOOD_GROUPS,
+    today_iso: todayIso,
     csrf_token: createCsrfToken(req),
     message: popFlashMessage(req),
   });
@@ -108,10 +195,11 @@ adminRouter.post("/admin/doctors/add", (req, res) => {
   const email = String(req.body?.email ?? "")
     .trim()
     .toLowerCase();
+  const specialty = String(req.body?.specialty ?? "").trim();
   const cleanedPassword = String(req.body?.password ?? "").trim();
 
-  if (!fullName) {
-    setFlashMessage(req, "Doctor name is required.");
+  if (!fullName || fullName.length > 120) {
+    setFlashMessage(req, "Doctor name is required (up to 120 characters).");
     return res.redirect(303, "/admin");
   }
 
@@ -141,7 +229,9 @@ adminRouter.post("/admin/doctors/add", (req, res) => {
     email,
     password_hash: hashPassword(cleanedPassword),
     role: "doctor",
+    specialty: specialty || "General Practice",
     is_active: 1,
+    must_change_password: false,
     created_at: now,
   });
 
@@ -203,5 +293,57 @@ adminRouter.post("/admin/doctors/:doctorId/toggle", (req, res) => {
   });
 
   setFlashMessage(req, "Doctor account status updated.");
+  return res.redirect(303, "/admin");
+});
+
+/**
+ * Part A #2: Admin provisions a patient portal login linked to a patient record in their hospital
+ * with a temporary password (forces password change on first login).
+ */
+adminRouter.post("/admin/patients/:patientId/create-login", (req, res) => {
+  const admin = requireAdmin(req);
+  if (!admin || !admin.hospital_id) {
+    return res.redirect(303, "/login");
+  }
+
+  if (!verifyCsrfToken(req, req.body?.csrf_token)) {
+    setFlashMessage(req, "Session expired. Please try again.");
+    return res.redirect(303, "/admin");
+  }
+
+  const patientId = Number(req.params.patientId);
+  if (!Number.isInteger(patientId) || patientId <= 0) {
+    setFlashMessage(req, "Invalid patient identifier.");
+    return res.redirect(303, "/admin");
+  }
+
+  const result = createPatientLoginAccount({
+    admin,
+    patientId,
+    email: String(req.body?.email ?? ""),
+    temporaryPassword: String(req.body?.temporary_password ?? ""),
+  });
+
+  if (!result.success) {
+    if (result.statusCode === 403) {
+      return res.status(403).render("forbidden", {
+        user: admin,
+        csrf_token: createCsrfToken(req),
+        message:
+          result.error ??
+          "Access denied: patient does not belong to your hospital.",
+      });
+    }
+    setFlashMessage(
+      req,
+      result.error ?? "Unable to create patient portal login."
+    );
+    return res.redirect(303, "/admin");
+  }
+
+  setFlashMessage(
+    req,
+    "Patient portal login created. The patient will be required to change their temporary password on first sign-in."
+  );
   return res.redirect(303, "/admin");
 });

@@ -3,144 +3,440 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Admin Dashboard | Healthcare RAG</title>
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
-    <link rel="stylesheet" href="/static/css/style.css">
+    <title>Admin Dashboard | Healthcare RAG Platform</title>
+    <link rel="stylesheet" href="/static/css/app.css">
 </head>
 <body>
-<nav class="navbar navbar-dark">
-    <div class="container">
-        <a class="navbar-brand fw-bold" href="/">Healthcare RAG Platform</a>
-        <form method="post" action="/logout">
-            <input type="hidden" name="csrf_token" value="<%= csrf_token %>">
-            <button class="btn btn-outline-light btn-sm">Logout</button>
-        </form>
-    </div>
-</nav>
+    <%- include("partials/navbar", { user, csrf_token, active_nav: "admin_dashboard" }) %>
 
-<main class="container py-5">
-    <div class="d-flex justify-content-between align-items-center flex-wrap mb-4">
+    <nav aria-label="Breadcrumb" class="small text-muted mb-2">
+        <span>Hospital Administration</span> &rsaquo; <span class="fw-semibold text-primary">Dashboard</span>
+    </nav>
+
+    <div class="page-header">
         <div>
-            <p class="text-muted mb-1">Administrator workspace</p>
-            <h1>Welcome, <%= user.full_name %></h1>
-            <p class="text-muted"><%= user.hospital_name %></p>
+            <div class="page-header-kicker">Hospital Administration &middot; <%= user.hospital_name %></div>
+            <h1 class="page-header-title">Tenant Operations &amp; Onboarding</h1>
+            <p class="page-header-subtitle">
+                Register doctors, onboard patients in your hospital, provision patient portal logins, and upload clinical records.
+            </p>
         </div>
-        <span class="badge bg-primary fs-6">Hospital Admin</span>
+        <div class="d-flex flex-wrap gap-2">
+            <a href="#register-doctor-card" class="btn btn-secondary btn-sm">Register Doctor</a>
+            <a href="#register-patient-card" class="btn btn-primary btn-sm">Register Patient</a>
+        </div>
     </div>
 
     <% if (message) { %>
-    <div class="alert alert-info"><%= message %></div>
+    <div class="alert alert-success mb-4" role="status">
+        <div class="alert-body"><%= message %></div>
+        <button type="button" class="btn btn-sm btn-ghost" data-alert-dismiss aria-label="Dismiss message">&times;</button>
+    </div>
     <% } %>
 
-    <h3 class="mb-3">Hospital Overview</h3>
-    <div class="row g-3 mb-5">
-        <div class="col-6 col-lg">
-            <div class="admin-stat"><h2><%= stats.doctors %></h2><p>Doctors</p></div>
-        </div>
-        <div class="col-6 col-lg">
-            <div class="admin-stat"><h2><%= stats.active_users %></h2><p>Active Users</p></div>
-        </div>
-        <div class="col-6 col-lg">
-            <div class="admin-stat"><h2><%= stats.patients %></h2><p>Patients</p></div>
-        </div>
-        <div class="col-6 col-lg">
-            <div class="admin-stat"><h2><%= stats.records %></h2><p>Medical Records</p></div>
-        </div>
-        <div class="col-6 col-lg">
-            <div class="admin-stat"><h2><%= stats.active_consents %></h2><p>Active Hospital Consents</p></div>
-        </div>
-    </div>
-
-    <section class="admin-section mb-5">
-        <h3 class="mb-3">Add a Doctor</h3>
-        <form method="post" action="/admin/doctors/add">
-            <input type="hidden" name="csrf_token" value="<%= csrf_token %>">
-            <div class="row g-3">
-                <div class="col-md-4">
-                    <label class="form-label">Doctor Name</label>
-                    <input class="form-control" name="full_name" required>
-                </div>
-                <div class="col-md-4">
-                    <label class="form-label">Email</label>
-                    <input class="form-control" type="email" name="email" required>
-                </div>
-                <div class="col-md-4">
-                    <label class="form-label">Temporary Password</label>
-                    <input class="form-control" type="password" name="password"
-                           minlength="12" autocomplete="new-password" required>
-                </div>
+    <% if (typeof getting_started !== "undefined" && getting_started && !getting_started.all_complete) { %>
+    <section class="card-surface mb-4" aria-labelledby="gettingStartedHeading" style="border-left: 4px solid var(--brand-primary);">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+            <div>
+                <div class="page-header-kicker">Getting Started Checklist</div>
+                <h2 id="gettingStartedHeading" class="h4 mb-0">
+                    Complete Your Hospital Setup (<%= getting_started.completed_count %> / <%= getting_started.total_count %>)
+                </h2>
             </div>
-            <p class="text-muted small mt-2">
-                Use a unique password of at least 12 characters. Share it securely with the doctor.
-            </p>
-            <button class="btn btn-primary mt-2" type="submit">Create Doctor Account</button>
-        </form>
-    </section>
-
-    <section class="admin-section mb-5">
-        <h3 class="mb-3">Doctor Management</h3>
-        <% if (doctors.length > 0) { %>
-        <div class="table-responsive">
-            <table class="table table-hover align-middle">
-                <thead><tr><th>Name</th><th>Email</th><th>Status</th><th>Action</th></tr></thead>
-                <tbody>
-                <% for (const doctor of doctors) { %>
-                <tr>
-                    <td><%= doctor.full_name %></td>
-                    <td><%= doctor.email %></td>
-                    <td>
-                        <% if (doctor.is_active) { %>
-                        <span class="badge bg-success">Active</span>
-                        <% } else { %>
-                        <span class="badge bg-secondary">Inactive</span>
-                        <% } %>
-                    </td>
-                    <td>
-                        <form method="post" action="/admin/doctors/<%= doctor.user_id %>/toggle">
-                            <input type="hidden" name="csrf_token" value="<%= csrf_token %>">
-                            <% if (doctor.is_active) { %>
-                            <button class="btn btn-sm btn-outline-danger" type="submit">Deactivate</button>
-                            <% } else { %>
-                            <button class="btn btn-sm btn-outline-success" type="submit">Activate</button>
-                            <% } %>
-                        </form>
-                    </td>
-                </tr>
-                <% } %>
-                </tbody>
-            </table>
+            <%- include("components/status_pill", { status: "scheduled", label: `${getting_started.completed_count} of ${getting_started.total_count} complete` }) %>
         </div>
-        <% } else { %>
-        <p class="text-muted">No doctors are registered at this hospital.</p>
-        <% } %>
-    </section>
-
-    <section class="admin-section">
-        <h3 class="mb-3">Hospital Patients</h3>
-        <% if (patients.length > 0) { %>
-        <div class="table-responsive">
-            <table class="table table-hover">
-                <thead><tr><th>Patient ID</th><th>Name</th><th>Hospital Patient Code</th></tr></thead>
-                <tbody>
-                <% for (const patient of patients) { %>
-                <tr>
-                    <td><%= patient.patient_id %></td>
-                    <td><%= patient.full_name %></td>
-                    <td><%= patient.local_patient_id %></td>
-                </tr>
-                <% } %>
-                </tbody>
-            </table>
+        <div class="row g-2">
+            <% getting_started.items.forEach(function(item) { %>
+            <div class="col-md-4 col-lg">
+                <a
+                    href="<%= item.href %>"
+                    class="d-flex align-items-center gap-2 p-2 rounded border text-decoration-none"
+                    style="background-color: var(--bg-surface-subtle); color: var(--text-primary);"
+                >
+                    <% if (item.done) { %>
+                        <%- include("components/status_pill", { status: "active", label: "Done" }) %>
+                    <% } else { %>
+                        <%- include("components/status_pill", { status: "review", label: "Pending" }) %>
+                    <% } %>
+                    <span class="small fw-semibold"><%= item.label %></span>
+                </a>
+            </div>
+            <% }); %>
         </div>
-        <% } else { %>
-        <p class="text-muted">No patients are linked to this hospital.</p>
-        <% } %>
+    </section>
+    <% } %>
+
+    <section class="stat-grid mb-4" aria-label="Hospital metrics">
+        <%- include("components/stat_card", {
+            label: "Registered Doctors",
+            value: stats.doctors,
+            subtext: `${stats.active_users} active staff accounts`,
+            icon: "user"
+        }) %>
+        <%- include("components/stat_card", {
+            label: "Hospital Patients",
+            value: stats.patients,
+            subtext: "Onboarded in your hospital",
+            icon: "activity"
+        }) %>
+        <%- include("components/stat_card", {
+            label: "Hospital Records",
+            value: stats.records,
+            subtext: "Active clinical documents",
+            icon: "file"
+        }) %>
+        <%- include("components/stat_card", {
+            label: "Active Consents",
+            value: stats.active_consents,
+            subtext: "Currently valid patient grants",
+            icon: "shield"
+        }) %>
     </section>
 
-    <div class="alert alert-info mt-4">
-        Patient medical-record access and AI analysis remain subject to active consent permissions.
+    <div class="row g-4 mb-4">
+        <div class="col-lg-5">
+            <section id="register-doctor-card" class="card-surface mb-4">
+                <h2 class="h4 mb-1">Register Doctor Account</h2>
+                <p class="small text-muted mb-3">
+                    Create a clinician login affiliated with <strong><%= user.hospital_name %></strong>.
+                </p>
+
+                <form method="post" action="/admin/doctors/add">
+                    <input type="hidden" name="csrf_token" value="<%= csrf_token %>">
+
+                    <div class="form-group">
+                        <label for="doc_full_name" class="form-label">Doctor Full Name</label>
+                        <input
+                            type="text"
+                            class="form-control"
+                            id="doc_full_name"
+                            name="full_name"
+                            placeholder="e.g. Dr. Elena Vance"
+                            maxlength="120"
+                            required
+                        >
+                    </div>
+
+                    <div class="form-group">
+                        <label for="doc_email" class="form-label">Work Email Address</label>
+                        <input
+                            type="email"
+                            class="form-control"
+                            id="doc_email"
+                            name="email"
+                            placeholder="e.g. elena.vance@hospital.org"
+                            maxlength="254"
+                            required
+                        >
+                    </div>
+
+                    <div class="form-group">
+                        <label for="doc_specialty" class="form-label">Clinical Specialty</label>
+                        <input
+                            type="text"
+                            class="form-control"
+                            id="doc_specialty"
+                            name="specialty"
+                            placeholder="e.g. Internal Medicine"
+                            maxlength="80"
+                        >
+                    </div>
+
+                    <div class="form-group mb-3">
+                        <label for="doc_password" class="form-label">Initial Password</label>
+                        <div class="password-field-wrapper">
+                            <input
+                                type="password"
+                                class="form-control"
+                                id="doc_password"
+                                name="password"
+                                minlength="12"
+                                required
+                            >
+                            <button
+                                type="button"
+                                class="password-toggle-btn"
+                                data-password-toggle="doc_password"
+                                aria-label="Show doctor password"
+                            >Show</button>
+                        </div>
+                        <div class="form-text">Minimum 12 non-whitespace characters.</div>
+                    </div>
+
+                    <button type="submit" class="btn btn-primary w-100" data-loading-text="Creating Doctor...">
+                        Create Doctor Account
+                    </button>
+                </form>
+            </section>
+
+            <section id="register-patient-card" class="card-surface">
+                <h2 class="h4 mb-1">Register Patient in <%= user.hospital_name %></h2>
+                <p class="small text-muted mb-3">
+                    Onboard a patient into your hospital tenant. You can then provision their portal login and upload clinical records.
+                </p>
+
+                <form method="post" action="/staff/patients/register">
+                    <input type="hidden" name="csrf_token" value="<%= csrf_token %>">
+
+                    <div class="form-group">
+                        <label for="pat_full_name" class="form-label">Patient Full Name</label>
+                        <input
+                            type="text"
+                            class="form-control"
+                            id="pat_full_name"
+                            name="full_name"
+                            placeholder="e.g. Alice Morgan"
+                            maxlength="120"
+                            required
+                        >
+                    </div>
+
+                    <div class="row mb-3">
+                        <div class="col-md-6">
+                            <label for="pat_dob" class="form-label">Date of Birth</label>
+                            <input
+                                type="date"
+                                class="form-control"
+                                id="pat_dob"
+                                name="date_of_birth"
+                                max="<%= typeof today_iso !== 'undefined' ? today_iso : '' %>"
+                                required
+                            >
+                        </div>
+                        <div class="col-md-6">
+                            <label for="pat_sex" class="form-label">Sex</label>
+                            <select class="form-select" id="pat_sex" name="sex" required>
+                                <option value="">Select...</option>
+                                <option value="female">Female</option>
+                                <option value="male">Male</option>
+                                <option value="other">Other</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="row mb-3">
+                        <div class="col-md-5">
+                            <label for="pat_blood_group" class="form-label">Blood Group (Optional)</label>
+                            <select class="form-select" id="pat_blood_group" name="blood_group">
+                                <option value="">Not specified</option>
+                                <% (typeof allowed_blood_groups !== "undefined" ? allowed_blood_groups : ["A+","A-","B+","B-","AB+","AB-","O+","O-"]).forEach(function(bg) { %>
+                                <option value="<%= bg %>"><%= bg %></option>
+                                <% }); %>
+                            </select>
+                        </div>
+                        <div class="col-md-7">
+                            <label for="pat_phone" class="form-label">Phone (Optional)</label>
+                            <input
+                                type="tel"
+                                class="form-control"
+                                id="pat_phone"
+                                name="phone"
+                                placeholder="e.g. +1 555-0100"
+                                maxlength="30"
+                            >
+                        </div>
+                    </div>
+
+                    <div class="form-group mb-3">
+                        <label for="pat_email" class="form-label">Email (Optional)</label>
+                        <input
+                            type="email"
+                            class="form-control"
+                            id="pat_email"
+                            name="email"
+                            placeholder="e.g. alice.morgan@example.com"
+                            maxlength="254"
+                        >
+                    </div>
+
+                    <button type="submit" class="btn btn-primary w-100" data-loading-text="Registering Patient...">
+                        Register Patient
+                    </button>
+                </form>
+            </section>
+        </div>
+
+        <div class="col-lg-7">
+            <section class="card-surface mb-4">
+                <div class="d-flex justify-content-between align-items-center mb-3">
+                    <div>
+                        <h2 class="h4 mb-0">Hospital Staff Directory</h2>
+                        <div class="small text-muted">Doctors registered in <%= user.hospital_name %></div>
+                    </div>
+                </div>
+
+                <% if (doctors.length === 0) { %>
+                    <%- include("components/empty_state", {
+                        icon: "user",
+                        title: "No doctors registered yet",
+                        description: "Use the Register Doctor Account form on the left to add clinicians to your hospital."
+                    }) %>
+                <% } else { %>
+                <div class="table-responsive">
+                    <table class="table">
+                        <thead>
+                            <tr>
+                                <th>Doctor</th>
+                                <th>Specialty</th>
+                                <th>Status</th>
+                                <th class="text-end">Action</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <% doctors.forEach(function(doc) { %>
+                            <tr>
+                                <td>
+                                    <div class="fw-semibold"><%= doc.full_name %></div>
+                                    <div class="small text-muted"><%= doc.email %></div>
+                                </td>
+                                <td><%= doc.specialty || "General Practice" %></td>
+                                <td>
+                                    <% if (doc.is_active === 1) { %>
+                                        <%- include("components/status_pill", { status: "active", label: "Active" }) %>
+                                    <% } else { %>
+                                        <%- include("components/status_pill", { status: "revoked", label: "Inactive" }) %>
+                                    <% } %>
+                                </td>
+                                <td class="text-end">
+                                    <% if (doc.is_active === 1) { %>
+                                        <%- include("components/confirm_button", {
+                                            dialogId: `toggleDocDialog_${doc.user_id}`,
+                                            triggerLabel: "Deactivate",
+                                            triggerClass: "btn btn-sm btn-secondary",
+                                            title: `Deactivate ${doc.full_name}?`,
+                                            description: "Deactivating this doctor immediately revokes their ability to sign in or retrieve patient records.",
+                                            action: `/admin/doctors/${doc.user_id}/toggle`,
+                                            csrfToken: csrf_token,
+                                            confirmLabel: "Confirm Deactivation",
+                                            confirmClass: "btn btn-danger"
+                                        }) %>
+                                    <% } else { %>
+                                        <form method="post" action="/admin/doctors/<%= doc.user_id %>/toggle" class="d-inline">
+                                            <input type="hidden" name="csrf_token" value="<%= csrf_token %>">
+                                            <button type="submit" class="btn btn-sm btn-primary">Activate</button>
+                                        </form>
+                                    <% } %>
+                                </td>
+                            </tr>
+                            <% }); %>
+                        </tbody>
+                    </table>
+                </div>
+                <% } %>
+            </section>
+
+            <section class="card-surface">
+                <div class="d-flex justify-content-between align-items-center mb-3">
+                    <div>
+                        <h2 class="h4 mb-0">Hospital Patients &amp; Portal Access</h2>
+                        <div class="small text-muted">Create patient portal logins and upload clinical records</div>
+                    </div>
+                </div>
+
+                <% if (patients.length === 0) { %>
+                    <%- include("components/empty_state", {
+                        icon: "activity",
+                        title: "No patients onboarded yet",
+                        description: "Register a patient in your hospital using the form on the left to begin uploading records."
+                    }) %>
+                <% } else { %>
+                <div class="table-responsive">
+                    <table class="table">
+                        <thead>
+                            <tr>
+                                <th>Patient</th>
+                                <th>Hospital MRN</th>
+                                <th>Portal Login</th>
+                                <th class="text-end">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <% patients.forEach(function(pt) { %>
+                            <tr>
+                                <td>
+                                    <div class="fw-semibold"><%= pt.full_name %></div>
+                                    <div class="small text-muted">
+                                        DOB: <%= pt.date_of_birth || "—" %>
+                                        <% if (pt.gender) { %> &middot; <%= pt.gender %><% } %>
+                                        <% if (pt.blood_group) { %> &middot; <%= pt.blood_group %><% } %>
+                                    </div>
+                                </td>
+                                <td><code><%= pt.local_patient_id %></code></td>
+                                <td>
+                                    <% if (pt.has_portal_login) { %>
+                                        <%- include("components/status_pill", { status: "active", label: "Provisioned" }) %>
+                                        <div class="small text-muted mt-1"><%= pt.portal_email %></div>
+                                    <% } else { %>
+                                        <%- include("components/status_pill", { status: "review", label: "No Portal Login" }) %>
+                                    <% } %>
+                                </td>
+                                <td class="text-end">
+                                    <div class="d-flex flex-wrap justify-content-end gap-2">
+                                        <a
+                                            href="/staff/patients/<%= pt.patient_id %>/records/new"
+                                            class="btn btn-sm btn-primary"
+                                        >
+                                            Add Record
+                                        </a>
+                                        <% if (!pt.has_portal_login) { %>
+                                        <button
+                                            type="button"
+                                            class="btn btn-sm btn-secondary"
+                                            data-dialog-open="createLoginDialog_<%= pt.patient_id %>"
+                                        >
+                                            Create Portal Login
+                                        </button>
+                                        <dialog id="createLoginDialog_<%= pt.patient_id %>" class="modal-dialog-native text-start">
+                                            <div class="modal-dialog-body">
+                                                <h3 class="h4 mb-1">Create Patient Portal Login</h3>
+                                                <p class="small text-muted mb-3">
+                                                    Provision a login for <strong><%= pt.full_name %></strong> (<code><%= pt.local_patient_id %></code>). The patient will be forced to change this temporary password on first sign-in.
+                                                </p>
+                                                <form method="post" action="/admin/patients/<%= pt.patient_id %>/create-login">
+                                                    <input type="hidden" name="csrf_token" value="<%= csrf_token %>">
+                                                    <div class="form-group">
+                                                        <label for="login_email_<%= pt.patient_id %>" class="form-label">Patient Email</label>
+                                                        <input
+                                                            type="email"
+                                                            class="form-control"
+                                                            id="login_email_<%= pt.patient_id %>"
+                                                            name="email"
+                                                            value="<%= pt.email || '' %>"
+                                                            placeholder="patient@example.com"
+                                                            required
+                                                        >
+                                                    </div>
+                                                    <div class="form-group mb-3">
+                                                        <label for="temp_pw_<%= pt.patient_id %>" class="form-label">Temporary Password (min 12 chars)</label>
+                                                        <input
+                                                            type="password"
+                                                            class="form-control"
+                                                            id="temp_pw_<%= pt.patient_id %>"
+                                                            name="temporary_password"
+                                                            minlength="12"
+                                                            required
+                                                        >
+                                                    </div>
+                                                    <div class="d-flex justify-content-end gap-2">
+                                                        <button type="button" class="btn btn-secondary btn-sm" data-dialog-close>Cancel</button>
+                                                        <button type="submit" class="btn btn-primary btn-sm">Create Login</button>
+                                                    </div>
+                                                </form>
+                                            </div>
+                                        </dialog>
+                                        <% } %>
+                                    </div>
+                                </td>
+                            </tr>
+                            <% }); %>
+                        </tbody>
+                    </table>
+                </div>
+                <% } %>
+            </section>
+        </div>
     </div>
-    <a href="/dashboard" class="btn btn-outline-secondary mt-2">Back to Account Dashboard</a>
-</main>
+
+    <%- include("partials/footer") %>
 </body>
 </html>

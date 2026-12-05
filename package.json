@@ -7,12 +7,15 @@
     "dev": "tsx server.ts",
     "start": "tsx server.ts",
     "build": "tsc --noEmit",
-    "lint": "tsc --noEmit"
+    "lint": "tsc --noEmit",
+    "seed:sample": "tsx src/scripts/seedSample.ts",
+    "test": "tsx src/tests/retrievalAndTimeline.test.ts && tsx src/tests/contradictionDetection.test.ts && tsx src/tests/aiSummary.test.ts && tsx src/tests/intakeAndPersistence.test.ts && tsx src/tests/staffWorkflows.test.ts"
   },
   "dependencies": {
     "dotenv": "^16.4.7",
     "ejs": "^3.1.10",
-    "express": "^4.21.2"
+    "express": "^4.21.2",
+    "pdf-parse": "2.4.5"
   },
   "devDependencies": {
     "@types/ejs": "^3.1.5",

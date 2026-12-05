@@ -3,6 +3,11 @@ app/services/consent_service_backup.py
 # Environment variables and secrets
 .env
 .env.*
+!.env.example
+
+# Node dependencies
+node_modules/
+dist/
 
 # Python virtual environment
 venv/
@@ -12,7 +17,7 @@ venv/
 __pycache__/
 *.py[cod]
 
-# Patient records and uploaded documents
+# Persisted store, patient records, and uploaded documents
 data/
 uploads/
 *.pdf

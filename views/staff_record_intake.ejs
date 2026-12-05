@@ -1,0 +1,604 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Record Intake | Healthcare RAG Platform</title>
+    <link rel="stylesheet" href="/static/css/app.css">
+</head>
+<body>
+    <%- include("partials/navbar", {
+        user,
+        csrf_token,
+        active_nav: "staff_record_intake",
+        sidebar_patient_id: patient ? patient.patient_id : null
+    }) %>
+
+    <nav aria-label="Breadcrumb" class="small text-muted mb-2">
+        <% if (user.role === "admin") { %>
+            <a href="/admin">Admin Dashboard</a>
+        <% } else { %>
+            <a href="/doctor">Doctor Dashboard</a> &rsaquo;
+            <a href="/doctor/patients">Hospital Patients</a>
+        <% } %>
+        <% if (patient) { %>
+            &rsaquo; <span><%= patient.full_name %> (<code><%= patient.local_patient_id %></code>)</span>
+        <% } %>
+        &rsaquo; <span class="fw-semibold text-primary">Record Intake</span>
+    </nav>
+
+    <div class="page-header">
+        <div>
+            <div class="page-header-kicker">Clinical Document Intake &middot; <%= user.hospital_name %></div>
+            <h1 class="page-header-title">
+                <%= patient ? `Add Medical Record for ${patient.full_name}` : "Add Medical Record" %>
+            </h1>
+            <p class="page-header-subtitle">
+                Extract structured observations, medications, allergies, demographics, and condition statements, then review and confirm before saving.
+            </p>
+        </div>
+    </div>
+
+    <% if (message) { %>
+    <div class="alert alert-success mb-4" role="status">
+        <div class="alert-body"><%= message %></div>
+    </div>
+    <% } %>
+
+    <% if (error) { %>
+    <div class="alert alert-danger mb-4" role="alert">
+        <div class="alert-body"><%= error %></div>
+    </div>
+    <% } %>
+
+    <% if (step === "saved" && saved_record) { %>
+    <section class="card-surface mb-4" style="border-left: 4px solid var(--brand-primary);">
+        <div class="d-flex align-items-center gap-2 mb-2">
+            <%- include("components/status_pill", { status: "active", label: "Staff-Confirmed & Saved" }) %>
+            <span class="small text-muted">Record #<%= saved_record.record_id %></span>
+        </div>
+        <h2 class="h3 mb-2"><%= saved_record.record_title %></h2>
+        <div class="alert alert-warning mb-3" role="status">
+            <div class="alert-body fw-semibold">
+                This record is not visible to any doctor until the patient grants consent.
+            </div>
+        </div>
+        <% if (saved_counts) { %>
+        <p class="small text-muted mb-3">
+            Confirmed structured items saved:
+            <strong><%= saved_counts.observations %></strong> observation(s),
+            <strong><%= saved_counts.medications %></strong> medication(s),
+            <strong><%= saved_counts.allergies %></strong> allergy entry/entries,
+            <strong><%= saved_counts.demographics %></strong> demographic fact(s),
+            <strong><%= saved_counts.diagnoses %></strong> condition statement(s).
+        </p>
+        <% } %>
+        <div class="d-flex flex-wrap gap-2">
+            <a
+                href="/patient/consents/new?record_id=<%= saved_record.record_id %>"
+                class="btn btn-primary"
+            >
+                Patient Consent Page (/patient/consents/new)
+            </a>
+            <a
+                href="/staff/patients/<%= patient.patient_id %>/records/new"
+                class="btn btn-secondary"
+            >
+                Add Another Record
+            </a>
+            <% if (user.role === "doctor") { %>
+            <a href="/doctor/patients/<%= patient.patient_id %>" class="btn btn-ghost">
+                Return to Patient Overview
+            </a>
+            <% } else { %>
+            <a href="/admin" class="btn btn-ghost">Return to Admin Dashboard</a>
+            <% } %>
+        </div>
+    </section>
+    <% } %>
+
+    <% if (step === "input" && patient) { %>
+    <section class="card-surface mb-4">
+        <h2 class="h4 mb-1">Step 1: Enter Document &amp; Extract Structured Facts</h2>
+        <p class="small text-muted mb-3">
+            Paste clinical text directly, load a <code>.txt</code> file in your browser, or upload a text-based <code>.pdf</code> (maximum 5 MB; verified by <code>%PDF</code> magic bytes; file discarded immediately after text extraction).
+        </p>
+
+        <form
+            method="post"
+            action="/staff/patients/<%= patient.patient_id %>/records/new/preview"
+            enctype="multipart/form-data"
+        >
+            <input type="hidden" name="csrf_token" value="<%= csrf_token %>">
+
+            <div class="row mb-3">
+                <div class="col-md-5">
+                    <label for="record_title" class="form-label">Record Title</label>
+                    <input
+                        type="text"
+                        class="form-control"
+                        id="record_title"
+                        name="record_title"
+                        value="<%= form_values.record_title %>"
+                        placeholder="e.g. Comprehensive Metabolic & Hematology Panel"
+                        maxlength="160"
+                        required
+                    >
+                </div>
+                <div class="col-md-4">
+                    <label for="record_type" class="form-label">Document Type</label>
+                    <select class="form-select" id="record_type" name="record_type" required>
+                        <option value="lab_report" <%= form_values.record_type === "lab_report" ? "selected" : "" %>>Lab Report (lab_report)</option>
+                        <option value="discharge_summary" <%= form_values.record_type === "discharge_summary" ? "selected" : "" %>>Discharge Summary (discharge_summary)</option>
+                        <option value="prescription" <%= form_values.record_type === "prescription" ? "selected" : "" %>>Prescription (prescription)</option>
+                        <option value="clinic_note" <%= form_values.record_type === "clinic_note" ? "selected" : "" %>>Clinic Note (clinic_note)</option>
+                        <option value="other" <%= form_values.record_type === "other" ? "selected" : "" %>>Other (other)</option>
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label for="record_date" class="form-label">Document Date</label>
+                    <input
+                        type="date"
+                        class="form-control"
+                        id="record_date"
+                        name="record_date"
+                        value="<%= form_values.record_date %>"
+                        max="<%= today_iso %>"
+                        required
+                    >
+                </div>
+            </div>
+
+            <div class="row g-3 mb-3">
+                <div class="col-md-6">
+                    <div class="p-3 rounded border" style="background-color: var(--bg-surface-subtle);">
+                        <label for="txt_file_input" class="form-label mb-1">Option B: Load a <code>.txt</code> File (Client-Side FileReader)</label>
+                        <input
+                            type="file"
+                            class="form-control"
+                            id="txt_file_input"
+                            accept=".txt,text/plain"
+                        >
+                        <div id="txtFileReadStatus" class="form-text mb-0">
+                            Reads plain text directly into the textarea below without uploading the file.
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-6">
+                    <div class="p-3 rounded border" style="background-color: var(--bg-surface-subtle);">
+                        <label for="pdf_file_input" class="form-label mb-1">Option C: Upload a Text-Based <code>.pdf</code> (Max 5 MB)</label>
+                        <input
+                            type="file"
+                            class="form-control"
+                            id="pdf_file_input"
+                            name="pdf_file"
+                            accept=".pdf,application/pdf"
+                        >
+                        <div class="form-text mb-0">
+                            Verifies <code>%PDF</code> magic bytes on the server, extracts text, and immediately discards the binary file. Scanned image PDFs without text are rejected (OCR is not supported).
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="form-group mb-4">
+                <label for="intake_content" class="form-label">Option A / Extracted Text Content</label>
+                <textarea
+                    class="form-control"
+                    id="intake_content"
+                    name="content"
+                    rows="10"
+                    placeholder="Paste clinical report text here (e.g. Hemoglobin: 13.4 g/dL (12.0 - 16.0), Allergy: Penicillin, Medications: Amoxicillin 500 mg)..."
+                    style="font-family: var(--font-mono);"
+                ><%= form_values.content %></textarea>
+                <div class="form-text">
+                    Required unless uploading a text-based PDF above.
+                </div>
+            </div>
+
+            <button type="submit" class="btn btn-primary" data-loading-text="Running Rule-Based Extractors...">
+                Run Extractors &amp; Review Before Saving
+            </button>
+        </form>
+    </section>
+    <% } %>
+
+    <% if (step === "review" && preview && patient) { %>
+    <section class="card-surface mb-4">
+        <div class="alert alert-warning mb-4" role="status">
+            <div class="alert-body fw-semibold">
+                <%= rule_based_notice %>
+            </div>
+        </div>
+
+        <h2 class="h4 mb-1">Step 2: Review, Edit, or Add Extracted Clinical Items</h2>
+        <p class="small text-muted mb-4">
+            Nothing has been saved yet. Edit or remove any misread row, or add missing observations manually, then click <strong>Confirm and Save</strong>.
+        </p>
+
+        <form method="post" action="/staff/patients/<%= patient.patient_id %>/records/new/confirm">
+            <input type="hidden" name="csrf_token" value="<%= csrf_token %>">
+
+            <div class="row mb-3">
+                <div class="col-md-5">
+                    <label for="rev_record_title" class="form-label">Record Title</label>
+                    <input
+                        type="text"
+                        class="form-control"
+                        id="rev_record_title"
+                        name="record_title"
+                        value="<%= preview.record_title %>"
+                        required
+                    >
+                </div>
+                <div class="col-md-4">
+                    <label for="rev_record_type" class="form-label">Document Type</label>
+                    <select class="form-select" id="rev_record_type" name="record_type" required>
+                        <option value="lab_report" <%= preview.record_type === "lab_report" ? "selected" : "" %>>lab_report</option>
+                        <option value="discharge_summary" <%= preview.record_type === "discharge_summary" ? "selected" : "" %>>discharge_summary</option>
+                        <option value="prescription" <%= preview.record_type === "prescription" ? "selected" : "" %>>prescription</option>
+                        <option value="clinic_note" <%= preview.record_type === "clinic_note" ? "selected" : "" %>>clinic_note</option>
+                        <option value="other" <%= preview.record_type === "other" ? "selected" : "" %>>other</option>
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label for="rev_record_date" class="form-label">Document Date</label>
+                    <input
+                        type="date"
+                        class="form-control"
+                        id="rev_record_date"
+                        name="record_date"
+                        value="<%= preview.record_date %>"
+                        max="<%= today_iso %>"
+                        required
+                    >
+                </div>
+            </div>
+
+            <div class="form-group mb-4">
+                <label for="rev_content" class="form-label">Source Document Text</label>
+                <textarea
+                    class="form-control"
+                    id="rev_content"
+                    name="content"
+                    rows="6"
+                    style="font-family: var(--font-mono);"
+                    required
+                ><%= preview.content %></textarea>
+            </div>
+
+            <!-- 1. OBSERVATIONS TABLE -->
+            <div class="mb-4">
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                    <h3 class="h5 mb-0">1. Extracted Lab Observations</h3>
+                    <button
+                        type="button"
+                        class="btn btn-sm btn-secondary"
+                        id="addManualObservationBtn"
+                        data-default-date="<%= preview.record_date %>"
+                    >
+                        + Add Observation Manually
+                    </button>
+                </div>
+                <input type="hidden" id="obs_count" name="obs_count" value="<%= preview.observations.length %>">
+                <div class="table-responsive">
+                    <table class="table">
+                        <thead>
+                            <tr>
+                                <th>Test Name</th>
+                                <th>Value</th>
+                                <th>Unit</th>
+                                <th>Date</th>
+                                <th>Ref Low</th>
+                                <th>Ref High</th>
+                                <th>Verbatim Source Line</th>
+                                <th>Action</th>
+                            </tr>
+                        </thead>
+                        <tbody id="reviewObservationsTbody">
+                            <% preview.observations.forEach(function(obs, idx) { %>
+                            <tr>
+                                <td>
+                                    <input type="text" class="form-control" name="obs_name_<%= idx %>" value="<%= obs.name %>" required>
+                                </td>
+                                <td>
+                                    <input type="number" step="any" class="form-control" name="obs_value_<%= idx %>" value="<%= obs.value %>" required>
+                                </td>
+                                <td>
+                                    <input type="text" class="form-control" name="obs_unit_<%= idx %>" value="<%= obs.unit || '' %>">
+                                </td>
+                                <td>
+                                    <input type="date" class="form-control" name="obs_date_<%= idx %>" value="<%= obs.observed_date || preview.record_date %>">
+                                </td>
+                                <td>
+                                    <input type="number" step="any" class="form-control" name="obs_ref_low_<%= idx %>" value="<%= obs.reference_low !== null ? obs.reference_low : '' %>">
+                                </td>
+                                <td>
+                                    <input type="number" step="any" class="form-control" name="obs_ref_high_<%= idx %>" value="<%= obs.reference_high !== null ? obs.reference_high : '' %>">
+                                </td>
+                                <td>
+                                    <input type="text" class="form-control" name="obs_snippet_<%= idx %>" value="<%= obs.source_snippet %>">
+                                </td>
+                                <td>
+                                    <input type="hidden" name="obs_remove_<%= idx %>" value="0" data-remove-flag="1">
+                                    <button type="button" class="btn btn-sm btn-danger" data-remove-review-row="1">Remove</button>
+                                </td>
+                            </tr>
+                            <% }); %>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- 2. MEDICATIONS TABLE -->
+            <div class="mb-4">
+                <h3 class="h5 mb-2">2. Extracted Medications</h3>
+                <input type="hidden" name="med_count" value="<%= preview.medications.length %>">
+                <div class="table-responsive">
+                    <table class="table">
+                        <thead>
+                            <tr>
+                                <th>Drug Name</th>
+                                <th>Dose</th>
+                                <th>Unit</th>
+                                <th>Frequency</th>
+                                <th>Status</th>
+                                <th>Verbatim Source Line</th>
+                                <th>Action</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <% preview.medications.forEach(function(med, idx) { %>
+                            <tr>
+                                <td>
+                                    <input type="text" class="form-control" name="med_drug_name_<%= idx %>" value="<%= med.drug_name %>">
+                                </td>
+                                <td>
+                                    <input type="number" step="any" class="form-control" name="med_dose_value_<%= idx %>" value="<%= med.dose_value !== null ? med.dose_value : '' %>">
+                                </td>
+                                <td>
+                                    <input type="text" class="form-control" name="med_dose_unit_<%= idx %>" value="<%= med.dose_unit || '' %>">
+                                </td>
+                                <td>
+                                    <input type="text" class="form-control" name="med_frequency_<%= idx %>" value="<%= med.frequency || '' %>">
+                                </td>
+                                <td>
+                                    <select class="form-select" name="med_status_<%= idx %>">
+                                        <option value="active" <%= med.status === "active" ? "selected" : "" %>>active</option>
+                                        <option value="stopped" <%= med.status === "stopped" ? "selected" : "" %>>stopped</option>
+                                        <option value="unknown" <%= med.status === "unknown" ? "selected" : "" %>>unknown</option>
+                                    </select>
+                                </td>
+                                <td>
+                                    <input type="text" class="form-control" name="med_snippet_<%= idx %>" value="<%= med.source_snippet %>">
+                                </td>
+                                <td>
+                                    <input type="hidden" name="med_remove_<%= idx %>" value="0" data-remove-flag="1">
+                                    <button type="button" class="btn btn-sm btn-danger" data-remove-review-row="1">Remove</button>
+                                </td>
+                            </tr>
+                            <% }); %>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- 3. ALLERGIES TABLE -->
+            <div class="mb-4">
+                <h3 class="h5 mb-2">3. Extracted Allergies &amp; NKDA Claims</h3>
+                <input type="hidden" name="alg_count" value="<%= preview.allergies.length %>">
+                <div class="table-responsive">
+                    <table class="table">
+                        <thead>
+                            <tr>
+                                <th>Substance / NKDA</th>
+                                <th>Is NKDA?</th>
+                                <th>Reaction</th>
+                                <th>Verbatim Source Line</th>
+                                <th>Action</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <% preview.allergies.forEach(function(alg, idx) { %>
+                            <tr>
+                                <td>
+                                    <input type="text" class="form-control" name="alg_substance_<%= idx %>" value="<%= alg.substance %>">
+                                </td>
+                                <td>
+                                    <select class="form-select" name="alg_is_nkda_<%= idx %>">
+                                        <option value="false" <%= !alg.is_nkda ? "selected" : "" %>>No (Drug Allergy)</option>
+                                        <option value="true" <%= alg.is_nkda ? "selected" : "" %>>Yes (NKDA)</option>
+                                    </select>
+                                </td>
+                                <td>
+                                    <input type="text" class="form-control" name="alg_reaction_<%= idx %>" value="<%= alg.reaction || '' %>">
+                                </td>
+                                <td>
+                                    <input type="text" class="form-control" name="alg_snippet_<%= idx %>" value="<%= alg.source_snippet %>">
+                                </td>
+                                <td>
+                                    <input type="hidden" name="alg_remove_<%= idx %>" value="0" data-remove-flag="1">
+                                    <button type="button" class="btn btn-sm btn-danger" data-remove-review-row="1">Remove</button>
+                                </td>
+                            </tr>
+                            <% }); %>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- 4. DEMOGRAPHICS TABLE -->
+            <div class="mb-4">
+                <h3 class="h5 mb-2">4. Extracted Demographics</h3>
+                <input type="hidden" name="demo_count" value="<%= preview.demographics.length %>">
+                <div class="table-responsive">
+                    <table class="table">
+                        <thead>
+                            <tr>
+                                <th>Field</th>
+                                <th>Value</th>
+                                <th>Verbatim Source Line</th>
+                                <th>Action</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <% preview.demographics.forEach(function(demo, idx) { %>
+                            <tr>
+                                <td>
+                                    <select class="form-select" name="demo_field_<%= idx %>">
+                                        <option value="dob" <%= demo.field === "dob" ? "selected" : "" %>>dob</option>
+                                        <option value="sex" <%= demo.field === "sex" ? "selected" : "" %>>sex</option>
+                                        <option value="blood_group" <%= demo.field === "blood_group" ? "selected" : "" %>>blood_group</option>
+                                    </select>
+                                </td>
+                                <td>
+                                    <input type="text" class="form-control" name="demo_value_<%= idx %>" value="<%= demo.value %>">
+                                </td>
+                                <td>
+                                    <input type="text" class="form-control" name="demo_snippet_<%= idx %>" value="<%= demo.source_snippet %>">
+                                </td>
+                                <td>
+                                    <input type="hidden" name="demo_remove_<%= idx %>" value="0" data-remove-flag="1">
+                                    <button type="button" class="btn btn-sm btn-danger" data-remove-review-row="1">Remove</button>
+                                </td>
+                            </tr>
+                            <% }); %>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- 5. DIAGNOSES / CONDITIONS TABLE -->
+            <div class="mb-4">
+                <h3 class="h5 mb-2">5. Extracted Condition Polarity Statements</h3>
+                <input type="hidden" name="diag_count" value="<%= preview.diagnoses.length %>">
+                <div class="table-responsive">
+                    <table class="table">
+                        <thead>
+                            <tr>
+                                <th>Condition</th>
+                                <th>Polarity</th>
+                                <th>Verbatim Source Line</th>
+                                <th>Action</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <% preview.diagnoses.forEach(function(diag, idx) { %>
+                            <tr>
+                                <td>
+                                    <input type="text" class="form-control" name="diag_condition_<%= idx %>" value="<%= diag.condition %>">
+                                </td>
+                                <td>
+                                    <select class="form-select" name="diag_polarity_<%= idx %>">
+                                        <option value="present" <%= diag.polarity === "present" ? "selected" : "" %>>present</option>
+                                        <option value="absent" <%= diag.polarity === "absent" ? "selected" : "" %>>absent</option>
+                                    </select>
+                                </td>
+                                <td>
+                                    <input type="text" class="form-control" name="diag_snippet_<%= idx %>" value="<%= diag.source_snippet %>">
+                                </td>
+                                <td>
+                                    <input type="hidden" name="diag_remove_<%= idx %>" value="0" data-remove-flag="1">
+                                    <button type="button" class="btn btn-sm btn-danger" data-remove-review-row="1">Remove</button>
+                                </td>
+                            </tr>
+                            <% }); %>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="d-flex flex-wrap gap-3">
+                <button type="submit" class="btn btn-primary btn-lg" data-loading-text="Confirming & Saving Record...">
+                    Confirm and Save
+                </button>
+                <a href="/staff/patients/<%= patient.patient_id %>/records/new" class="btn btn-secondary btn-lg">
+                    Discard &amp; Start Over
+                </a>
+            </div>
+        </form>
+    </section>
+    <% } %>
+
+    <% if (my_uploaded_records && my_uploaded_records.length > 0) { %>
+    <section class="card-surface">
+        <h2 class="h4 mb-1">Records You Uploaded for This Patient</h2>
+        <p class="small text-muted mb-3">
+            If you uploaded a record in error, you can mark it as <strong>Withdrawn</strong> with a documented reason. Withdrawn records are immediately excluded from all doctor retrievals and shown to the patient as withdrawn.
+        </p>
+
+        <div class="table-responsive">
+            <table class="table">
+                <thead>
+                    <tr>
+                        <th>Record Title</th>
+                        <th>Type</th>
+                        <th>Document Date</th>
+                        <th>Status</th>
+                        <th class="text-end">Action</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <% my_uploaded_records.forEach(function(rec) { %>
+                    <tr>
+                        <td class="fw-semibold"><%= rec.record_title %></td>
+                        <td><code><%= rec.record_type %></code></td>
+                        <td><%= rec.record_date || "—" %></td>
+                        <td>
+                            <% if (rec.is_withdrawn) { %>
+                                <%- include("components/status_pill", { status: "revoked", label: "Withdrawn" }) %>
+                                <div class="small text-muted mt-1">Reason: <%= rec.withdrawn_reason %></div>
+                            <% } else { %>
+                                <%- include("components/status_pill", { status: "active", label: "Active (Consent-Gated)" }) %>
+                            <% } %>
+                        </td>
+                        <td class="text-end">
+                            <% if (!rec.is_withdrawn) { %>
+                            <button
+                                type="button"
+                                class="btn btn-sm btn-danger"
+                                data-dialog-open="withdrawRecordDialog_<%= rec.record_id %>"
+                            >
+                                Mark Withdrawn
+                            </button>
+                            <dialog id="withdrawRecordDialog_<%= rec.record_id %>" class="modal-dialog-native text-start">
+                                <div class="modal-dialog-body">
+                                    <h3 class="h4 mb-1">Mark Record as Withdrawn?</h3>
+                                    <p class="small text-muted mb-3">
+                                        Withdrawing <strong><%= rec.record_title %></strong> excludes it from all doctor searches, timelines, contradiction flags, and AI summaries, and marks it as withdrawn in the patient's portal.
+                                    </p>
+                                    <form method="post" action="/staff/records/<%= rec.record_id %>/withdraw">
+                                        <input type="hidden" name="csrf_token" value="<%= csrf_token %>">
+                                        <div class="form-group mb-3">
+                                            <label for="withdraw_reason_<%= rec.record_id %>" class="form-label">Reason for Withdrawal (Required)</label>
+                                            <input
+                                                type="text"
+                                                class="form-control"
+                                                id="withdraw_reason_<%= rec.record_id %>"
+                                                name="reason"
+                                                placeholder="e.g. Uploaded under wrong date; superseded by corrected report"
+                                                minlength="3"
+                                                maxlength="300"
+                                                required
+                                            >
+                                        </div>
+                                        <div class="d-flex justify-content-end gap-2">
+                                            <button type="button" class="btn btn-secondary btn-sm" data-dialog-close>Cancel</button>
+                                            <button type="submit" class="btn btn-danger btn-sm">Confirm Withdrawal</button>
+                                        </div>
+                                    </form>
+                                </div>
+                            </dialog>
+                            <% } %>
+                        </td>
+                    </tr>
+                    <% }); %>
+                </tbody>
+            </table>
+        </div>
+    </section>
+    <% } %>
+
+    <%- include("partials/footer") %>
+</body>
+</html>

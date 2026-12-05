@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Longitudinal Patient Timeline | Healthcare RAG Platform</title>
+    <link rel="stylesheet" href="/static/css/app.css">
+</head>
+<body>
+<%- include("partials/navbar", {
+    user,
+    csrf_token,
+    active_nav: "doctor_patient_timeline",
+    sidebar_patient_id: timeline ? timeline.patient_id : null
+}) %>
+
+<nav class="breadcrumb-bar" aria-label="Breadcrumb">
+    <ol class="breadcrumb-list">
+        <li class="breadcrumb-item"><a href="/doctor">Doctor Dashboard</a></li>
+        <li class="breadcrumb-item"><a href="/doctor/patients">Hospital Patients</a></li>
+        <% if (timeline && timeline.patient_id) { %>
+        <li class="breadcrumb-item"><a href="/doctor/patients/<%= timeline.patient_id %>"><%= timeline.patient_name || "Patient" %></a></li>
+        <% } %>
+        <li class="breadcrumb-item" aria-current="page">Longitudinal Timeline</li>
+    </ol>
+</nav>
+
+<header class="page-header">
+    <div>
+        <div class="page-header-kicker">Doctor Workspace &middot; Longitudinal Patient Timeline</div>
+        <% if (timeline && timeline.patient_name) { %>
+        <h1 class="page-header-title"><%= timeline.patient_name %> &mdash; Lab Timeline</h1>
+        <% } else { %>
+        <h1 class="page-header-title">Longitudinal Patient Timeline</h1>
+        <% } %>
+        <p class="page-header-subtitle">
+            Based only on records you are authorised to view.
+        </p>
+    </div>
+    <div class="page-header-actions">
+        <% if (timeline && timeline.patient_id && typeof can_upload_record !== "undefined" && can_upload_record) { %>
+        <a href="/staff/patients/<%= timeline.patient_id %>/records/new" class="btn btn-secondary">
+            <%- include("components/icon", { name: "plus", size: 16 }) %>
+            <span>Add Record</span>
+        </a>
+        <% } %>
+        <% if (timeline && timeline.authorized_records.length > 0) { %>
+        <a href="/doctor/patients/<%= timeline.patient_id %>" class="btn btn-secondary">
+            Patient Overview &amp; Search
+        </a>
+        <a href="/doctor/patients/<%= timeline.patient_id %>/flags" class="btn btn-outline-danger">
+            <span>Possible Inconsistencies</span>
+            <span class="badge <%= open_flags_count > 0 ? 'bg-danger' : 'bg-secondary' %> ms-1">
+                <%= open_flags_count %>
+            </span>
+        </a>
+        <a href="/doctor/patients/<%= timeline.patient_id %>/ai" class="btn btn-outline-success">
+            AI Summary
+        </a>
+        <% } %>
+        <a href="/doctor/patients" class="btn btn-secondary">Back to Patients</a>
+    </div>
+</header>
+
+<div class="alert alert-warning mb-4" role="status">
+    <div class="alert-body">
+        <strong>Clinical verification notice:</strong>
+        Automatically extracted from documents. Verify against the source before clinical use.
+        This timeline reports descriptive changes only and does not diagnose or recommend treatment.
+    </div>
+</div>
+
+<% if (error) { %>
+<div class="alert alert-danger" role="alert">
+    <div class="alert-body"><%= error %></div>
+</div>
+<% } else if (!timeline || timeline.authorized_records.length === 0) { %>
+<%- include("components/empty_state", {
+    title: "No Authorised Records Available",
+    description: "Patient consent is required before a longitudinal timeline can be computed. No medical records are currently authorised for your account for this patient. Based only on records you are authorised to view.",
+    icon: "shield",
+    cta_href: "/doctor/patients",
+    cta_label: "Back to Hospital Patients"
+}) %>
+<% } else { %>
+<section class="dashboard-card mb-4">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+        <h2 class="h4 mb-0">Authorised Records Used</h2>
+        <%- include("components/status_pill", { status: "active", label: timeline.authorized_records.length + " record" + (timeline.authorized_records.length === 1 ? "" : "s") }) %>
+    </div>
+    <p class="text-muted small mb-3">
+        Based only on records you are authorised to view. Viewing this timeline requires at least <code>view</code> permission; Evidence-Based AI Summaries require <code>view_and_analyze</code> permission.
+    </p>
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+            <thead>
+                <tr>
+                    <th>Date</th>
+                    <th>Record Title</th>
+                    <th>Hospital</th>
+                    <th>Source</th>
+                </tr>
+            </thead>
+            <tbody>
+                <% for (const rec of timeline.authorized_records) { %>
+                <tr>
+                    <td class="tabular-nums"><%= rec.record_date || "—" %></td>
+                    <td class="fw-semibold"><%= rec.record_title %></td>
+                    <td>
+                        <%= rec.hospital_name %>
+                        <% if (rec.is_cross_hospital) { %>
+                        <%- include("components/status_pill", { status: "shared", label: "Shared with you" }) %>
+                        <% } %>
+                    </td>
+                    <td>
+                        <a href="/doctor/records/<%= rec.record_id %>" class="btn btn-sm btn-secondary">
+                            Open Record
+                        </a>
+                    </td>
+                </tr>
+                <% } %>
+            </tbody>
+        </table>
+    </div>
+</section>
+
+<% if (timeline.series.length === 0) { %>
+<%- include("components/empty_state", {
+    title: "No Longitudinal Series Yet",
+    description: "At least 2 authorised records containing the same structured lab observation are needed to display a longitudinal trend. (" + timeline.total_authorized_observations + " observation" + (timeline.total_authorized_observations === 1 ? "" : "s") + " extracted from currently authorised records.)",
+    icon: "chart"
+}) %>
+<% } else { %>
+<div class="alert alert-info mb-4 small">
+    <div class="alert-body">
+        <strong>Trend rule:</strong> <%= timeline.trend_rule_description %>
+    </div>
+</div>
+
+<% for (const item of timeline.series) { %>
+<section class="dashboard-card mb-4">
+    <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-3">
+        <div>
+            <h2 class="h3 mb-1"><%= item.display_name %></h2>
+            <p class="text-muted mb-0"><%= item.descriptive_summary %></p>
+        </div>
+        <div class="d-flex flex-wrap gap-2 align-items-center">
+            <% if (item.trend_label === "increasing") { %>
+            <%- include("components/status_pill", { status: "increasing", label: "Increasing" }) %>
+            <% } else if (item.trend_label === "decreasing") { %>
+            <%- include("components/status_pill", { status: "decreasing", label: "Decreasing" }) %>
+            <% } else if (item.trend_label === "stable") { %>
+            <%- include("components/status_pill", { status: "stable", label: "Stable" }) %>
+            <% } else { %>
+            <%- include("components/status_pill", { status: "mixed_units", label: "Mixed units" }) %>
+            <% } %>
+
+            <%- include("components/status_pill", { status: "neutral", label: item.point_count + " points across " + item.record_count + " records" }) %>
+
+            <% if (item.is_limited_data) { %>
+            <%- include("components/status_pill", { status: "limited", label: "Limited data" }) %>
+            <% } %>
+        </div>
+    </div>
+
+    <% if (item.has_duplicate_dates) { %>
+    <div class="alert alert-secondary py-2 small mb-3">
+        <div class="alert-body">
+            Multiple readings share the same document date; all authorised readings are shown in order below.
+        </div>
+    </div>
+    <% } %>
+
+    <% if (item.has_mixed_units) { %>
+    <div class="alert alert-danger py-2 small mb-3">
+        <div class="alert-body">
+            <strong>Mixed units detected (<%= item.distinct_units.join(", ") %>):</strong>
+            Values with different units are not plotted together or compared automatically. Verify units directly against the source documents.
+        </div>
+    </div>
+    <% } else if (item.chart) { %>
+    <div class="border rounded p-3 mb-3" style="background-color: var(--bg-surface-subtle); overflow-x: auto;">
+        <svg
+            viewBox="0 0 <%= item.chart.width %> <%= item.chart.height %>"
+            width="100%"
+            height="215"
+            role="img"
+            aria-label="<%= item.display_name %> longitudinal chart"
+            style="max-width: 640px; display: block;"
+        >
+            <% if (item.chart.band) { %>
+            <rect
+                x="<%= item.chart.plot_left %>"
+                y="<%= item.chart.band.y %>"
+                width="<%= item.chart.plot_right - item.chart.plot_left %>"
+                height="<%= item.chart.band.height %>"
+                fill="var(--chart-band-fill)"
+            />
+            <text
+                x="<%= item.chart.plot_right - 4 %>"
+                y="<%= item.chart.band.y + 13 %>"
+                text-anchor="end"
+                font-size="10"
+                fill="var(--chart-band-text)"
+            ><%= item.chart.band.label %></text>
+            <% } %>
+
+            <% for (const tick of item.chart.y_ticks) { %>
+            <line
+                x1="<%= item.chart.plot_left %>"
+                y1="<%= tick.y %>"
+                x2="<%= item.chart.plot_right %>"
+                y2="<%= tick.y %>"
+                stroke="var(--chart-grid)"
+                stroke-width="1"
+            />
+            <text
+                x="<%= item.chart.plot_left - 8 %>"
+                y="<%= tick.y + 4 %>"
+                text-anchor="end"
+                font-size="11"
+                fill="var(--text-muted)"
+            ><%= tick.label %></text>
+            <% } %>
+
+            <line
+                x1="<%= item.chart.plot_left %>"
+                y1="<%= item.chart.plot_top %>"
+                x2="<%= item.chart.plot_left %>"
+                y2="<%= item.chart.plot_bottom %>"
+                stroke="var(--chart-axis)"
+                stroke-width="1.2"
+            />
+            <line
+                x1="<%= item.chart.plot_left %>"
+                y1="<%= item.chart.plot_bottom %>"
+                x2="<%= item.chart.plot_right %>"
+                y2="<%= item.chart.plot_bottom %>"
+                stroke="var(--chart-axis)"
+                stroke-width="1.2"
+            />
+
+            <polyline
+                fill="none"
+                stroke="var(--chart-line)"
+                stroke-width="2.2"
+                points="<%= item.chart.polyline_points %>"
+            />
+
+            <% for (const pt of item.chart.points) { %>
+            <circle
+                cx="<%= pt.x %>"
+                cy="<%= pt.y %>"
+                r="5.5"
+                fill="<%= (pt.range_status === 'low' || pt.range_status === 'high') ? 'var(--chart-point-alert)' : 'var(--chart-point-ok)' %>"
+                stroke="var(--bg-surface)"
+                stroke-width="1.5"
+            >
+                <title><%= pt.tooltip %></title>
+            </circle>
+            <text
+                x="<%= pt.label_x %>"
+                y="<%= pt.label_y %>"
+                text-anchor="middle"
+                font-size="11"
+                font-weight="bold"
+                fill="<%= (pt.range_status === 'low' || pt.range_status === 'high') ? 'var(--chart-point-alert)' : 'var(--text-primary)' %>"
+            ><%= pt.value_label %></text>
+            <text
+                x="<%= pt.x %>"
+                y="<%= item.chart.plot_bottom + 18 %>"
+                text-anchor="middle"
+                font-size="10"
+                fill="var(--text-muted)"
+            ><%= pt.date_label %></text>
+            <% } %>
+        </svg>
+        <div class="small text-muted mt-1">
+            Unit: <strong><%= item.unit_summary %></strong> &middot; Shaded band shows reference range (when available) &middot; Red markers indicate out-of-range values.
+        </div>
+    </div>
+    <% } %>
+
+    <details open>
+        <summary class="fw-semibold small mb-2" style="cursor: pointer; color: var(--brand-primary);">
+            Source Observations &amp; Verbatim Snippets (<%= item.points.length %> readings)
+        </summary>
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th>Date</th>
+                        <th>Value</th>
+                        <th>Unit</th>
+                        <th>Reference Range</th>
+                        <th>Status</th>
+                        <th>Source Record &amp; Snippet</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <% for (const pt of item.points) { %>
+                    <tr class="<%= (pt.range_status === 'low' || pt.range_status === 'high') ? 'table-danger' : '' %>">
+                        <td class="tabular-nums"><%= pt.observed_date %></td>
+                        <td class="fw-semibold tabular-nums"><%= pt.value %></td>
+                        <td><%= pt.unit || "—" %></td>
+                        <td class="tabular-nums">
+                            <% if (pt.reference_low !== null && pt.reference_high !== null) { %>
+                            <%= pt.reference_low %> &ndash; <%= pt.reference_high %>
+                            <% } else if (pt.reference_low !== null) { %>
+                            &ge; <%= pt.reference_low %>
+                            <% } else if (pt.reference_high !== null) { %>
+                            &le; <%= pt.reference_high %>
+                            <% } else { %>
+                            —
+                            <% } %>
+                        </td>
+                        <td>
+                            <% if (pt.range_status === "in_range") { %>
+                            <%- include("components/status_pill", { status: "in_range", label: "In range" }) %>
+                            <% } else if (pt.range_status === "low") { %>
+                            <%- include("components/status_pill", { status: "low", label: "Out of range (Low)" }) %>
+                            <% } else if (pt.range_status === "high") { %>
+                            <%- include("components/status_pill", { status: "high", label: "Out of range (High)" }) %>
+                            <% } else { %>
+                            <%- include("components/status_pill", { status: "neutral", label: "No ref range" }) %>
+                            <% } %>
+                            <% const pointFlags = open_flags_by_observation_id[pt.observation_id] || []; %>
+                            <% for (const pf of pointFlags) { %>
+                            <div class="mt-1">
+                                <a href="/doctor/patients/<%= timeline.patient_id %>/flags#flag-<%= pf.fingerprint %>"
+                                   class="status-pill <%= pf.severity === 'high' ? 'pill-danger' : 'pill-warn' %>"
+                                   title="<%= pf.title %>">
+                                    Flag <%= pf.rule_id %>
+                                </a>
+                            </div>
+                            <% } %>
+                        </td>
+                        <td>
+                            <div>
+                                <a href="/doctor/records/<%= pt.record_id %>" class="fw-semibold">
+                                    <%= pt.record_title %>
+                                </a>
+                                <span class="text-muted small">
+                                    (<%= pt.hospital_name %><%= pt.source_page ? ", p. " + pt.source_page : "" %>)
+                                </span>
+                            </div>
+                            <div class="small text-muted mt-1">
+                                <code><%= pt.source_snippet %></code>
+                            </div>
+                        </td>
+                    </tr>
+                    <% } %>
+                </tbody>
+            </table>
+        </div>
+    </details>
+</section>
+<% } %>
+<% } %>
+<% } %>
+
+<%- include("partials/footer") %>
+</body>
+</html>

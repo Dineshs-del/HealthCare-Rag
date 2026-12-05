@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hospital Patients | Healthcare RAG Platform</title>
+    <link rel="stylesheet" href="/static/css/app.css">
+</head>
+<body>
+    <%- include("partials/navbar", { user, csrf_token, active_nav: "doctor_patients" }) %>
+
+    <nav aria-label="Breadcrumb" class="small text-muted mb-2">
+        <a href="/doctor">Doctor Dashboard</a> &rsaquo; <span class="fw-semibold text-primary">Hospital Patients</span>
+    </nav>
+
+    <div class="page-header">
+        <div>
+            <div class="page-header-kicker">Doctor Workspace &middot; <%= user.hospital_name %></div>
+            <h1 class="page-header-title">Hospital Patient Directory</h1>
+            <p class="page-header-subtitle">
+                Patients registered in <%= user.hospital_name %>. Your current consent status is shown without revealing unconsented record counts.
+            </p>
+        </div>
+    </div>
+
+    <% if (message) { %>
+    <div class="alert alert-success mb-4" role="status">
+        <div class="alert-body"><%= message %></div>
+        <button type="button" class="btn btn-sm btn-ghost" data-alert-dismiss aria-label="Dismiss">&times;</button>
+    </div>
+    <% } %>
+
+    <div class="row g-4">
+        <div class="col-lg-8">
+            <section class="card-surface mb-4">
+                <form method="get" action="/doctor/patients" class="d-flex flex-wrap gap-2 mb-3">
+                    <div class="flex-grow-1">
+                        <label for="patientSearchInput" class="visually-hidden">Search patients by name or MRN</label>
+                        <input
+                            type="search"
+                            class="form-control"
+                            id="patientSearchInput"
+                            name="q"
+                            value="<%= search_query %>"
+                            placeholder="Search patients by full name or hospital MRN..."
+                        >
+                    </div>
+                    <button type="submit" class="btn btn-primary">Search</button>
+                    <% if (search_query) { %>
+                    <a href="/doctor/patients" class="btn btn-secondary">Clear</a>
+                    <% } %>
+                </form>
+
+                <% if (patients.length === 0) { %>
+                    <%- include("components/empty_state", {
+                        icon: "user",
+                        title: search_query ? "No matching patients in your hospital" : "No patients registered in your hospital yet",
+                        description: "Register a patient using the onboarding form on the right. Once onboarded, you can add clinical records and view data after the patient grants consent."
+                    }) %>
+                <% } else { %>
+                <div class="table-responsive">
+                    <table class="table">
+                        <thead>
+                            <tr>
+                                <th>Patient Name</th>
+                                <th>Hospital MRN</th>
+                                <th>Your Consent Status</th>
+                                <th class="text-end">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <% patients.forEach(function(pt) { %>
+                            <tr>
+                                <td>
+                                    <a href="/doctor/patients/<%= pt.patient_id %>" class="fw-semibold text-decoration-none">
+                                        <%= pt.full_name %>
+                                    </a>
+                                    <div class="small text-muted">
+                                        DOB: <%= pt.date_of_birth || "—" %>
+                                        <% if (pt.gender) { %> &middot; <%= pt.gender %><% } %>
+                                        <% if (pt.blood_group) { %> &middot; <%= pt.blood_group %><% } %>
+                                    </div>
+                                </td>
+                                <td><code><%= pt.local_patient_id %></code></td>
+                                <td>
+                                    <%
+                                      const pillMap = {
+                                        "Active": "active",
+                                        "Scheduled": "scheduled",
+                                        "Expired": "expired",
+                                        "Revoked": "revoked",
+                                        "No consent": "soon"
+                                      };
+                                      const pillStatus = pillMap[pt.consent_status] || "soon";
+                                    %>
+                                    <%- include("components/status_pill", { status: pillStatus, label: pt.consent_status }) %>
+                                </td>
+                                <td class="text-end">
+                                    <div class="d-flex flex-wrap justify-content-end gap-2">
+                                        <a href="/doctor/patients/<%= pt.patient_id %>" class="btn btn-sm btn-secondary">
+                                            Open Workspace
+                                        </a>
+                                        <a href="/staff/patients/<%= pt.patient_id %>/records/new" class="btn btn-sm btn-primary">
+                                            Add Record
+                                        </a>
+                                    </div>
+                                </td>
+                            </tr>
+                            <% }); %>
+                        </tbody>
+                    </table>
+                </div>
+                <% } %>
+            </section>
+        </div>
+
+        <div class="col-lg-4">
+            <section class="card-surface">
+                <h2 class="h4 mb-1">Register New Patient</h2>
+                <p class="small text-muted mb-3">
+                    Onboard a patient into <strong><%= user.hospital_name %></strong>.
+                </p>
+
+                <form method="post" action="/staff/patients/register">
+                    <input type="hidden" name="csrf_token" value="<%= csrf_token %>">
+
+                    <div class="form-group">
+                        <label for="doc_pat_full_name" class="form-label">Full Name</label>
+                        <input
+                            type="text"
+                            class="form-control"
+                            id="doc_pat_full_name"
+                            name="full_name"
+                            placeholder="e.g. Jordan Taylor"
+                            maxlength="120"
+                            required
+                        >
+                    </div>
+
+                    <div class="form-group">
+                        <label for="doc_pat_dob" class="form-label">Date of Birth</label>
+                        <input
+                            type="date"
+                            class="form-control"
+                            id="doc_pat_dob"
+                            name="date_of_birth"
+                            max="<%= today_iso %>"
+                            required
+                        >
+                    </div>
+
+                    <div class="row mb-3">
+                        <div class="col-6">
+                            <label for="doc_pat_sex" class="form-label">Sex</label>
+                            <select class="form-select" id="doc_pat_sex" name="sex" required>
+                                <option value="">Select...</option>
+                                <option value="female">Female</option>
+                                <option value="male">Male</option>
+                                <option value="other">Other</option>
+                            </select>
+                        </div>
+                        <div class="col-6">
+                            <label for="doc_pat_bg" class="form-label">Blood Group</label>
+                            <select class="form-select" id="doc_pat_bg" name="blood_group">
+                                <option value="">Optional</option>
+                                <% allowed_blood_groups.forEach(function(bg) { %>
+                                <option value="<%= bg %>"><%= bg %></option>
+                                <% }); %>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="doc_pat_phone" class="form-label">Phone (Optional)</label>
+                        <input
+                            type="tel"
+                            class="form-control"
+                            id="doc_pat_phone"
+                            name="phone"
+                            maxlength="30"
+                        >
+                    </div>
+
+                    <div class="form-group mb-3">
+                        <label for="doc_pat_email" class="form-label">Email (Optional)</label>
+                        <input
+                            type="email"
+                            class="form-control"
+                            id="doc_pat_email"
+                            name="email"
+                            maxlength="254"
+                        >
+                    </div>
+
+                    <button type="submit" class="btn btn-primary w-100" data-loading-text="Registering...">
+                        Register Patient
+                    </button>
+                </form>
+            </section>
+        </div>
+    </div>
+
+    <%- include("partials/footer") %>
+</body>
+</html>

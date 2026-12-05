@@ -4,109 +4,168 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><%= needs_setup ? "Account Setup" : "Login" %> | Healthcare RAG Platform</title>
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
-    <link rel="stylesheet" href="/static/css/style.css">
+    <link rel="stylesheet" href="/static/css/app.css">
 </head>
 <body>
-    <nav class="navbar navbar-dark">
-        <div class="container">
-            <a class="navbar-brand fw-bold" href="/">Healthcare RAG Platform</a>
-        </div>
-    </nav>
+    <a href="#main-content" class="skip-link">Skip to main content</a>
 
-    <main class="container login-container">
-        <div class="login-card">
+    <header class="app-topbar" role="banner">
+        <div class="topbar-brand-group">
+            <a class="brand-wordmark" href="/">
+                <span class="brand-mark-icon">
+                    <%- include("components/icon", { name: "shield", size: 17 }) %>
+                </span>
+                <span>Healthcare RAG Platform</span>
+            </a>
+        </div>
+        <div class="topbar-actions">
+            <button
+                type="button"
+                class="btn btn-sm btn-secondary"
+                data-theme-toggle
+                aria-label="Toggle colour theme"
+            >
+                <%- include("components/icon", { name: "sun", size: 15 }) %>
+                <span data-theme-label>Dark theme</span>
+            </button>
+            <a href="/" class="btn btn-sm btn-ghost">Back to Homepage</a>
+        </div>
+    </header>
+
+    <main id="main-content" class="auth-split-layout" role="main">
+        <section class="auth-info-panel">
+            <div class="page-header-kicker">Permission-Aware Clinical Workspace</div>
+            <h1 class="h2 mb-3">
+                <%= needs_setup ? "Initialize Your Hospital & Administrator Account" : "Sign In to Your Healthcare Workspace" %>
+            </h1>
+            <p class="text-muted mb-4">
+                <%= needs_setup
+                    ? "Create your hospital and primary administrator account on the right. Once signed in, you can register doctors, onboard patients, provision patient portal logins, and upload clinical records."
+                    : "Access your role-specific workspace. Patient record access, longitudinal timelines, contradiction flags, and AI summaries are strictly governed by active patient consent." %>
+            </p>
+
+            <div class="p-3 rounded border mb-3" style="background-color: var(--bg-surface-subtle);">
+                <div class="fw-semibold small mb-2">End-to-End Clinical Workflow</div>
+                <div class="small text-muted mb-2">
+                    <strong>1. Hospital Admin &amp; Staff:</strong> Register doctors and onboard patients in your hospital, create patient portal logins, and upload structured medical records with rule-based extraction review.
+                </div>
+                <div class="small text-muted mb-2">
+                    <strong>2. Patient Portal:</strong> Inspect records uploaded for you across hospitals, grant or revoke time-bounded <code>view</code> and <code>view_and_analyze</code> consents, and audit every access event.
+                </div>
+                <div class="small text-muted">
+                    <strong>3. Doctor Workspace:</strong> Search authorised records with BM25, review longitudinal lab trends, verify possible cross-record inconsistencies, and generate citation-verified summaries.
+                </div>
+            </div>
+        </section>
+
+        <section class="login-card">
             <% if (needs_setup) { %>
-            <h2 class="text-center mb-2">Initial Account Setup</h2>
-            <p class="text-center text-muted mb-4">
-                No accounts or records exist yet. Enter your hospital and administrator details to get started.
+            <h2 class="mb-1">Initial Hospital &amp; Admin Setup</h2>
+            <p class="text-muted small mb-4">
+                No accounts exist yet. Enter your hospital and administrator details to initialize the platform.
             </p>
 
             <% if (error) { %>
-            <div class="alert alert-danger" role="alert"><%= error %></div>
+            <div class="alert alert-danger" role="alert">
+                <div class="alert-body"><%= error %></div>
+            </div>
             <% } %>
 
             <form method="post" action="/setup-account">
                 <input type="hidden" name="csrf_token" value="<%= csrf_token %>">
 
-                <div class="mb-3">
-                    <label for="hospital_name" class="form-label">Hospital Name</label>
-                    <input
-                        type="text"
-                        class="form-control"
-                        id="hospital_name"
-                        name="hospital_name"
-                        placeholder="e.g. General Medical Center"
-                        required
-                    >
+                <div class="row mb-3">
+                    <div class="col-md-8">
+                        <label for="hospital_name" class="form-label">Hospital Name</label>
+                        <input
+                            type="text"
+                            class="form-control"
+                            id="hospital_name"
+                            name="hospital_name"
+                            placeholder="e.g. General Medical Center"
+                            maxlength="120"
+                            required
+                        >
+                    </div>
+                    <div class="col-md-4">
+                        <label for="hospital_code" class="form-label">Hospital Code</label>
+                        <input
+                            type="text"
+                            class="form-control"
+                            id="hospital_code"
+                            name="hospital_code"
+                            placeholder="e.g. HOSP001"
+                            maxlength="32"
+                            required
+                        >
+                    </div>
                 </div>
 
-                <div class="mb-3">
-                    <label for="hospital_code" class="form-label">Hospital Code</label>
-                    <input
-                        type="text"
-                        class="form-control"
-                        id="hospital_code"
-                        name="hospital_code"
-                        placeholder="e.g. HOSP001"
-                        maxlength="32"
-                        required
-                    >
-                </div>
-
-                <div class="mb-3">
+                <div class="form-group">
                     <label for="full_name" class="form-label">Admin Full Name</label>
                     <input
                         type="text"
                         class="form-control"
                         id="full_name"
                         name="full_name"
+                        maxlength="120"
                         required
                     >
                 </div>
 
-                <div class="mb-3">
+                <div class="form-group">
                     <label for="email" class="form-label">Admin Email Address</label>
                     <input
                         type="email"
                         class="form-control"
                         id="email"
                         name="email"
+                        maxlength="254"
                         autocomplete="username"
                         required
                     >
                 </div>
 
-                <div class="mb-4">
+                <div class="form-group mb-4">
                     <label for="password" class="form-label">Admin Password</label>
-                    <input
-                        type="password"
-                        class="form-control"
-                        id="password"
-                        name="password"
-                        minlength="12"
-                        autocomplete="new-password"
-                        required
-                    >
+                    <div class="password-field-wrapper">
+                        <input
+                            type="password"
+                            class="form-control"
+                            id="password"
+                            name="password"
+                            minlength="12"
+                            autocomplete="new-password"
+                            required
+                        >
+                        <button
+                            type="button"
+                            class="password-toggle-btn"
+                            data-password-toggle="password"
+                            aria-label="Show password"
+                        >Show</button>
+                    </div>
                     <div class="form-text">Minimum 12 non-whitespace characters.</div>
                 </div>
 
-                <button type="submit" class="btn btn-primary w-100">
-                    Create Account &amp; Continue
+                <button type="submit" class="btn btn-primary w-100" data-loading-text="Initializing Hospital...">
+                    Create Hospital &amp; Admin Account
                 </button>
             </form>
             <% } else { %>
-            <h2 class="text-center mb-2">Welcome Back</h2>
-            <p class="text-center text-muted mb-4">Sign in to your secure healthcare account.</p>
+            <h2 class="mb-1">Welcome Back</h2>
+            <p class="text-muted small mb-4">Sign in to your healthcare account.</p>
 
             <% if (error) { %>
-            <div class="alert alert-danger" role="alert"><%= error %></div>
+            <div class="alert alert-danger" role="alert">
+                <div class="alert-body"><%= error %></div>
+            </div>
             <% } %>
 
             <form method="post" action="/login">
                 <input type="hidden" name="csrf_token" value="<%= csrf_token %>">
 
-                <div class="mb-3">
+                <div class="form-group">
                     <label for="email" class="form-label">Email address</label>
                     <input
                         type="email"
@@ -118,28 +177,40 @@
                     >
                 </div>
 
-                <div class="mb-4">
+                <div class="form-group mb-4">
                     <label for="password" class="form-label">Password</label>
-                    <input
-                        type="password"
-                        class="form-control"
-                        id="password"
-                        name="password"
-                        autocomplete="current-password"
-                        required
-                    >
+                    <div class="password-field-wrapper">
+                        <input
+                            type="password"
+                            class="form-control"
+                            id="password"
+                            name="password"
+                            autocomplete="current-password"
+                            required
+                        >
+                        <button
+                            type="button"
+                            class="password-toggle-btn"
+                            data-password-toggle="password"
+                            aria-label="Show password"
+                        >Show</button>
+                    </div>
                 </div>
 
-                <button type="submit" class="btn btn-primary w-100">
+                <button type="submit" class="btn btn-primary w-100" data-loading-text="Signing In...">
                     Sign In
                 </button>
             </form>
             <% } %>
-
-            <p class="text-center mt-4 mb-0">
-                <a href="/">Back to homepage</a>
-            </p>
-        </div>
+        </section>
     </main>
+
+    <footer class="app-footer" role="contentinfo">
+        <div>
+            <strong>Healthcare RAG Platform</strong> &middot;
+            Permission-aware clinical intelligence platform.
+        </div>
+    </footer>
+    <script src="/static/js/app.js"></script>
 </body>
 </html>

@@ -1,0 +1,362 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Evidence-Based AI Summary | Healthcare RAG Platform</title>
+    <link rel="stylesheet" href="/static/css/app.css">
+</head>
+<body>
+<%- include("partials/navbar", {
+    user,
+    csrf_token,
+    active_nav: "doctor_patient_ai",
+    sidebar_patient_id: patient_id
+}) %>
+
+<nav class="breadcrumb-bar" aria-label="Breadcrumb">
+    <ol class="breadcrumb-list">
+        <li class="breadcrumb-item"><a href="/doctor">Doctor Dashboard</a></li>
+        <li class="breadcrumb-item"><a href="/doctor/patients">Hospital Patients</a></li>
+        <% if (patient_id) { %>
+        <li class="breadcrumb-item"><a href="/doctor/patients/<%= patient_id %>"><%= (page_context && page_context.patient_name) ? page_context.patient_name : "Patient" %></a></li>
+        <% } %>
+        <li class="breadcrumb-item" aria-current="page">Evidence-Based AI Summary</li>
+    </ol>
+</nav>
+
+<header class="page-header">
+    <div>
+        <div class="page-header-kicker">Doctor Workspace &middot; Evidence-Based AI Summary</div>
+        <% if (page_context && page_context.has_analyze_permission && page_context.patient_name) { %>
+        <h1 class="page-header-title"><%= page_context.patient_name %> &mdash; Evidence-Based AI Summary</h1>
+        <% } else { %>
+        <h1 class="page-header-title">Evidence-Based AI Summary</h1>
+        <% } %>
+        <p class="page-header-subtitle">
+            Strictly gated by <code>view_and_analyze</code> patient consent. Every claim requires a verified evidence citation and verbatim quote.
+        </p>
+        <% if (page_context && page_context.model_status_pill) { %>
+        <div class="mt-2">
+            <%- include("components/status_pill", {
+                status: page_context.is_groq_llm_active ? "active" : "info",
+                label: page_context.model_status_pill
+            }) %>
+        </div>
+        <% } %>
+    </div>
+    <div class="page-header-actions">
+        <% if (patient_id && typeof can_upload_record !== "undefined" && can_upload_record) { %>
+        <a href="/staff/patients/<%= patient_id %>/records/new" class="btn btn-secondary">
+            <%- include("components/icon", { name: "plus", size: 16 }) %>
+            <span>Add Record</span>
+        </a>
+        <% } %>
+        <% if (patient_id) { %>
+        <a href="/doctor/patients/<%= patient_id %>" class="btn btn-secondary">
+            Patient Overview &amp; Search
+        </a>
+        <a href="/doctor/patients/<%= patient_id %>/timeline" class="btn btn-secondary">
+            Longitudinal Timeline
+        </a>
+        <a href="/doctor/patients/<%= patient_id %>/flags" class="btn btn-outline-danger">
+            Possible Inconsistencies
+        </a>
+        <% } %>
+        <a href="/doctor/patients" class="btn btn-secondary">Back to Patients</a>
+    </div>
+</header>
+
+<div class="alert alert-warning mb-4" role="alert">
+    <div class="alert-body">
+        <strong>Clinical verification notice:</strong>
+        <%= persistent_notice %>
+        <div class="small mt-1">
+            <%= deid_disclosure %>
+        </div>
+        <div class="small mt-1 text-muted">
+            <%= dpa_notice %>
+        </div>
+    </div>
+</div>
+
+<% if (message) { %>
+<div class="alert alert-info" role="status" aria-live="polite">
+    <div class="alert-body"><%= message %></div>
+    <button type="button" class="btn btn-sm btn-ghost" data-alert-dismiss aria-label="Dismiss message">&times;</button>
+</div>
+<% } %>
+
+<% if (error) { %>
+<div class="alert alert-danger" role="alert">
+    <div class="alert-body"><%= error %></div>
+</div>
+<% } else if (!page_context || !page_context.has_analyze_permission) { %>
+<section class="empty-state">
+    <div class="empty-state-icon">
+        <%- include("components/icon", { name: "shield", size: 26 }) %>
+    </div>
+    <h2 class="h4 mb-2">Analysis Permission Required</h2>
+    <p class="mb-2">
+        AI analysis requires active <code>view_and_analyze</code> permission granted by the patient.
+        You do not currently hold <code>view_and_analyze</code> permission on any records for this patient.
+    </p>
+    <p class="text-muted small mb-0">
+        Records with <code>view</code>-only consent or without active consent are never sent to the language model, counted, or listed here.
+    </p>
+</section>
+<% } else { %>
+    <% if (!page_context.ai_configured) { %>
+    <section class="dashboard-card mb-4">
+        <div class="d-flex align-items-center gap-2 mb-2">
+            <%- include("components/status_pill", { status: "warning", label: page_context.model_status_pill }) %>
+            <h2 class="h4 mb-0">Language Model Provider Not Configured</h2>
+        </div>
+        <p class="mb-2">
+            No language model provider is currently configured on the server.
+            To enable live Groq LLM summaries, configure <code>GROQ_API_KEY</code> (with <code>AI_PROVIDER=groq</code>).
+        </p>
+        <p class="text-muted small mb-0">
+            All other platform features (Patient Overview, BM25 Search, Longitudinal Timeline, and Contradiction Detection) remain fully available.
+        </p>
+    </section>
+    <% } else { %>
+    <section class="dashboard-card mb-4">
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+            <h2 class="h4 mb-0">Ask or Summarise Authorised Analysis Records</h2>
+            <%- include("components/status_pill", {
+                status: page_context.is_groq_llm_active ? "active" : "info",
+                label: page_context.model_status_pill
+            }) %>
+        </div>
+
+        <form method="post" action="/doctor/patients/<%= patient_id %>/ai" id="aiSummaryForm">
+            <input type="hidden" name="csrf_token" value="<%= csrf_token %>">
+            <div class="row align-items-center">
+                <div class="col-md-9">
+                    <label for="aiQuestionInput" class="visually-hidden">Question for evidence-based summary</label>
+                    <input
+                        type="text"
+                        id="aiQuestionInput"
+                        name="question"
+                        class="form-control"
+                        maxlength="<%= max_question_length %>"
+                        value="<%= question %>"
+                        placeholder="<%= question %>"
+                    >
+                </div>
+                <div class="col-md-3 d-grid">
+                    <button type="submit" class="btn btn-primary" id="aiGenerateBtn" data-loading-text="Generating & Verifying Citations...">
+                        <%- include("components/icon", { name: "spark", size: 16 }) %>
+                        <span>Generate Summary</span>
+                    </button>
+                </div>
+            </div>
+            <div class="form-text mt-1">
+                Optional question (max <%= max_question_length %> characters; defaults to "Summarise this patient's history"). Rate limit: 10 requests per 10 minutes per doctor.
+            </div>
+        </form>
+    </section>
+
+    <div id="aiSkeletonLoader" class="skeleton-loader" aria-hidden="true">
+        <div class="small fw-semibold mb-2">Retrieving de-identified evidence &amp; verifying verbatim citations...</div>
+        <div class="skeleton-bar" style="width: 85%;"></div>
+        <div class="skeleton-bar" style="width: 65%;"></div>
+        <div class="skeleton-bar" style="width: 75%; margin-bottom: 0;"></div>
+    </div>
+    <% } %>
+
+    <% if (ai_result) { %>
+        <% if (ai_result.summary) { %>
+        <div class="alert alert-secondary mb-4">
+            <div class="alert-body d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <div>
+                    <strong>Server-side citation &amp; safety filter report:</strong>
+                    <span class="tabular-nums"><%= ai_result.summary.total_removed_count %> unsupported statements were removed</span>
+                    <span class="text-muted small tabular-nums">
+                        (<%= ai_result.summary.unsupported_removed_count %> missing/invalid citation or quote;
+                        <%= ai_result.summary.forbidden_removed_count %> blocked by clinical diagnosis/treatment heuristic).
+                    </span>
+                </div>
+                <%- include("components/status_pill", {
+                    status: "active",
+                    label: ai_result.summary.total_valid_statements + " verified statement" + (ai_result.summary.total_valid_statements === 1 ? "" : "s")
+                }) %>
+            </div>
+        </div>
+        <% } %>
+
+        <% if (ai_result.status === "rate_limited" || ai_result.status === "invalid_question" || ai_result.status === "llm_error" || ai_result.status === "ai_not_configured") { %>
+        <div class="alert alert-danger mb-4" role="alert">
+            <div class="alert-body">
+                <strong>Unable to generate summary:</strong> <%= ai_result.message %>
+            </div>
+        </div>
+        <% } else if (ai_result.status === "insufficient_evidence") { %>
+        <section class="dashboard-card mb-4">
+            <div class="d-flex align-items-center gap-2 mb-2">
+                <%- include("components/status_pill", { status: "warning", label: "Insufficient Evidence" }) %>
+                <h2 class="h4 mb-0">Not enough evidence in the authorised records to answer this</h2>
+            </div>
+            <p class="text-muted mb-2">
+                Fewer than the minimum required verified, cited statements remained for your question
+                (<code>"<%= ai_result.question %>"</code>). The system never fills gaps from general medical knowledge.
+            </p>
+            <% if (ai_result.summary && ai_result.summary.insufficient_evidence.length > 0) { %>
+            <ul class="mb-0 small">
+                <% for (const gap of ai_result.summary.insufficient_evidence) { %>
+                <li><%= gap %></li>
+                <% } %>
+            </ul>
+            <% } %>
+        </section>
+        <% } else if (ai_result.summary) { %>
+            <% const sections = [
+                { key: "overview", title: "Overview", items: ai_result.summary.overview },
+                { key: "key_findings", title: "Key Findings", items: ai_result.summary.key_findings },
+                { key: "trends", title: "Documented Longitudinal Trends", items: ai_result.summary.trends },
+                { key: "possible_inconsistencies", title: "Possible Inconsistencies (From Flags)", items: ai_result.summary.possible_inconsistencies },
+                { key: "items_to_verify", title: "Items for Clinician Verification", items: ai_result.summary.items_to_verify }
+            ]; %>
+
+            <% for (const sec of sections) { %>
+                <% if (!sec.items || sec.items.length === 0) continue; %>
+                <section class="dashboard-card mb-4">
+                    <h2 class="h4 mb-3"><%= sec.title %></h2>
+                    <div class="d-flex flex-column gap-3">
+                        <% for (const stmt of sec.items) { %>
+                        <div class="border rounded p-3" style="background-color: var(--bg-surface-subtle);">
+                            <p class="mb-2"><%= stmt.statement %></p>
+                            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+                                <div class="d-flex flex-wrap align-items-center gap-1">
+                                    <span class="small text-muted me-1">Citations:</span>
+                                    <% for (const cit of stmt.citations) { %>
+                                    <a href="#evidence-<%= cit.evidence_id %>"
+                                       class="status-pill pill-info evidence-chip"
+                                       data-evidence-target="evidence-<%= cit.evidence_id %>"
+                                       title="Quote: <%= cit.quote %>">
+                                        <%= cit.evidence_id %>
+                                    </a>
+                                    <% } %>
+                                </div>
+
+                                <div class="d-flex flex-wrap gap-1">
+                                    <form method="post" action="/doctor/patients/<%= patient_id %>/ai/feedback" class="d-inline">
+                                        <input type="hidden" name="csrf_token" value="<%= csrf_token %>">
+                                        <input type="hidden" name="statement_hash" value="<%= stmt.statement_hash %>">
+                                        <input type="hidden" name="reason" value="citation_wrong">
+                                        <button type="submit" class="btn btn-sm btn-outline-danger" data-loading-text="Recording...">
+                                            Citation wrong
+                                        </button>
+                                    </form>
+                                    <form method="post" action="/doctor/patients/<%= patient_id %>/ai/feedback" class="d-inline">
+                                        <input type="hidden" name="csrf_token" value="<%= csrf_token %>">
+                                        <input type="hidden" name="statement_hash" value="<%= stmt.statement_hash %>">
+                                        <input type="hidden" name="reason" value="not_helpful">
+                                        <button type="submit" class="btn btn-sm btn-secondary" data-loading-text="Recording...">
+                                            Not helpful
+                                        </button>
+                                    </form>
+                                </div>
+                            </div>
+                        </div>
+                        <% } %>
+                    </div>
+                </section>
+            <% } %>
+
+            <% if (ai_result.summary.insufficient_evidence && ai_result.summary.insufficient_evidence.length > 0) { %>
+            <section class="dashboard-card mb-4">
+                <h2 class="h4 mb-2">Insufficient Evidence / Unanswered Aspects</h2>
+                <ul class="mb-0">
+                    <% for (const gap of ai_result.summary.insufficient_evidence) { %>
+                    <li><%= gap %></li>
+                    <% } %>
+                </ul>
+            </section>
+            <% } %>
+        <% } %>
+
+        <% if (ai_result.evidence_pack && ai_result.evidence_pack.length > 0) { %>
+        <section class="dashboard-card mb-4">
+            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+                <h2 class="h4 mb-0">Evidence Pack Items (Click a Citation Chip to Inspect)</h2>
+                <%- include("components/status_pill", { status: "info", label: ai_result.evidence_pack.length + " evidence item" + (ai_result.evidence_pack.length === 1 ? "" : "s") }) %>
+            </div>
+            <div class="row">
+                <% for (const ev of ai_result.evidence_pack) { %>
+                <div class="col-md-6">
+                    <div class="border rounded p-3" id="evidence-<%= ev.evidence_id %>" style="background-color: var(--bg-surface-subtle); height: 100%;">
+                        <div class="d-flex justify-content-between align-items-start gap-2 mb-1">
+                            <div>
+                                <span class="status-pill pill-info me-1"><%= ev.evidence_id %></span>
+                                <a href="/doctor/records/<%= ev.record_id %>" class="fw-semibold">
+                                    <%= ev.record_title %>
+                                </a>
+                            </div>
+                            <span class="status-pill pill-neutral tabular-nums">
+                                <%= ev.record_date %> &middot; p. <%= ev.page %>
+                            </span>
+                        </div>
+                        <div class="small text-muted mb-2">
+                            <%= ev.hospital_name %> &middot; Source: <code><%= ev.source_kind %></code>
+                        </div>
+                        <div class="small bg-white border rounded p-2 mb-2">
+                            <code><%= ev.raw_snippet %></code>
+                        </div>
+                        <a href="/doctor/records/<%= ev.record_id %>" class="btn btn-sm btn-secondary">
+                            Open Source Record
+                        </a>
+                    </div>
+                </div>
+                <% } %>
+            </div>
+        </section>
+        <% } %>
+    <% } %>
+
+    <section class="dashboard-card">
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+            <h2 class="h4 mb-0">Evidence Used &mdash; Authorised Records (<code>view_and_analyze</code>)</h2>
+            <%- include("components/status_pill", {
+                status: "active",
+                label: page_context.authorized_records.length + " record" + (page_context.authorized_records.length === 1 ? "" : "s") + " authorised for AI analysis"
+            }) %>
+        </div>
+        <p class="text-muted small mb-3">
+            Only records where the patient granted active <code>view_and_analyze</code> permission are eligible for AI summary generation. Records with <code>view</code>-only consent are excluded.
+        </p>
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th>Date</th>
+                        <th>Record Title</th>
+                        <th>Type</th>
+                        <th>Hospital</th>
+                        <th>Source</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <% for (const rec of page_context.authorized_records) { %>
+                    <tr>
+                        <td class="tabular-nums"><%= rec.record_date || "—" %></td>
+                        <td class="fw-semibold"><%= rec.record_title %></td>
+                        <td><%= rec.record_type %></td>
+                        <td><%= rec.hospital_name %></td>
+                        <td>
+                            <a href="/doctor/records/<%= rec.record_id %>" class="btn btn-sm btn-secondary">
+                                Open Record
+                            </a>
+                        </td>
+                    </tr>
+                    <% } %>
+                </tbody>
+            </table>
+        </div>
+    </section>
+<% } %>
+
+<%- include("partials/footer") %>
+</body>
+</html>

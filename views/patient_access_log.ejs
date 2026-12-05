@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Access Log | Patient Portal</title>
+    <link rel="stylesheet" href="/static/css/app.css">
+</head>
+<body>
+<%- include("partials/navbar", { user, csrf_token, active_nav: "patient_access_log" }) %>
+
+<nav class="breadcrumb-bar" aria-label="Breadcrumb">
+    <ol class="breadcrumb-list">
+        <li class="breadcrumb-item"><a href="/patient">Patient Portal</a></li>
+        <li class="breadcrumb-item" aria-current="page">Access Log</li>
+    </ol>
+</nav>
+
+<header class="page-header">
+    <div>
+        <div class="page-header-kicker">Patient Portal &middot; Security &amp; Audit Activity</div>
+        <h1 class="page-header-title">Access Log</h1>
+        <p class="page-header-subtitle">
+            Immutable audit feed of every allowed and denied access event on your medical records, ordered newest first (<span class="tabular-nums"><%= pagination.total_items %></span> total entries, <span class="tabular-nums"><%= pagination.page_size %></span> per page).
+        </p>
+    </div>
+    <div class="page-header-actions">
+        <a href="/patient" class="btn btn-secondary">Back to Dashboard</a>
+    </div>
+</header>
+
+<% if (logs.length > 0) { %>
+<section class="dashboard-card">
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+            <thead>
+                <tr>
+                    <th>Who</th>
+                    <th>Hospital</th>
+                    <th>Record</th>
+                    <th>Action</th>
+                    <th>Result</th>
+                    <th>Reason / Details</th>
+                    <th>When (UTC)</th>
+                </tr>
+            </thead>
+            <tbody>
+                <% for (const entry of logs) { %>
+                <tr>
+                    <td>
+                        <div class="fw-semibold"><%= entry.actor_name %></div>
+                        <% if (entry.actor_specialty) { %>
+                        <div class="small text-muted"><%= entry.actor_specialty %></div>
+                        <% } %>
+                    </td>
+                    <td><%= entry.hospital_name %></td>
+                    <td><%= entry.record_title %></td>
+                    <td><code><%= entry.action %></code></td>
+                    <td>
+                        <% if (entry.access_result === "allowed") { %>
+                        <%- include("components/status_pill", { status: "allowed", label: "Allowed" }) %>
+                        <% } else { %>
+                        <%- include("components/status_pill", { status: "denied", label: "Denied" }) %>
+                        <% } %>
+                    </td>
+                    <td class="small"><%= entry.reason %></td>
+                    <td><code><%= entry.accessed_at %></code></td>
+                </tr>
+                <% } %>
+            </tbody>
+        </table>
+    </div>
+
+    <%- include("components/pagination", { pagination, base_path: "/patient/access-log" }) %>
+</section>
+<% } else { %>
+<%- include("components/empty_state", {
+    title: "No Access Activity Recorded",
+    description: "No access activity has been recorded for your medical records yet.",
+    icon: "clock",
+    cta_href: "/patient",
+    cta_label: "Back to Dashboard"
+}) %>
+<% } %>
+
+<%- include("partials/footer") %>
+</body>
+</html>

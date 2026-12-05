@@ -1,0 +1,16 @@
+<%
+  const cardLabel = typeof label !== "undefined" ? String(label) : "";
+  const cardValue = typeof value !== "undefined" ? value : 0;
+  const cardMeta = typeof meta !== "undefined" && meta ? String(meta) : "";
+  const cardIcon = typeof icon !== "undefined" && icon ? String(icon) : "chart";
+%>
+<div class="stat-card">
+  <div class="stat-card-header">
+    <span><%= cardLabel %></span>
+    <%- include("icon", { name: cardIcon, size: 18 }) %>
+  </div>
+  <div class="stat-card-value tabular-nums"><%= cardValue %></div>
+  <% if (cardMeta) { %>
+  <p class="stat-card-meta"><%= cardMeta %></p>
+  <% } %>
+</div>

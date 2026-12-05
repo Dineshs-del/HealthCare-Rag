@@ -21,6 +21,61 @@ declare global {
 const COOKIE_NAME = "healthcare_session";
 const SESSION_MAX_AGE_SECONDS = 3600;
 const sessions = new Map<string, SessionData>();
+const FALLBACK_DEV_SECRET = crypto.randomBytes(32).toString("hex");
+
+/**
+ * Fail fast on startup when NODE_ENV=production and SESSION_SECRET is missing or too short.
+ */
+export function assertProductionSessionSecret(
+  env: NodeJS.ProcessEnv = process.env
+): void {
+  const isProd = (env.NODE_ENV ?? "").trim().toLowerCase() === "production";
+  const secret = (env.SESSION_SECRET ?? "").trim();
+  if (isProd && secret.length < 32) {
+    throw new Error(
+      "FATAL: SESSION_SECRET environment variable must be set to at least 32 characters when NODE_ENV=production."
+    );
+  }
+}
+
+function getSigningSecret(): string {
+  const configured = (process.env.SESSION_SECRET ?? "").trim();
+  return configured.length >= 16 ? configured : FALLBACK_DEV_SECRET;
+}
+
+function signSessionId(sessionId: string): string {
+  const sig = crypto
+    .createHmac("sha256", getSigningSecret())
+    .update(sessionId, "utf8")
+    .digest("base64url");
+  return `${sessionId}.${sig}`;
+}
+
+function unsignSessionCookie(rawCookieVal: string | undefined): string | null {
+  if (!rawCookieVal) {
+    return null;
+  }
+  const dotIdx = rawCookieVal.indexOf(".");
+  if (dotIdx === -1) {
+    // Support unsigned legacy cookie format only if length matches 64-hex random ID
+    return /^[a-f0-9]{64}$/.test(rawCookieVal) ? rawCookieVal : null;
+  }
+  const sessionId = rawCookieVal.slice(0, dotIdx);
+  const providedSig = rawCookieVal.slice(dotIdx + 1);
+  if (!sessionId || !providedSig) {
+    return null;
+  }
+  const expectedSig = crypto
+    .createHmac("sha256", getSigningSecret())
+    .update(sessionId, "utf8")
+    .digest("base64url");
+  const a = Buffer.from(providedSig, "utf8");
+  const b = Buffer.from(expectedSig, "utf8");
+  if (a.length !== b.length) {
+    return null;
+  }
+  return crypto.timingSafeEqual(a, b) ? sessionId : null;
+}
 
 function parseCookies(cookieHeader: string | undefined): Record<string, string> {
   const result: Record<string, string> = {};
@@ -33,7 +88,11 @@ function parseCookies(cookieHeader: string | undefined): Record<string, string> 
     const key = part.slice(0, idx).trim();
     const val = part.slice(idx + 1).trim();
     if (key) {
-      result[key] = decodeURIComponent(val);
+      try {
+        result[key] = decodeURIComponent(val);
+      } catch {
+        result[key] = val;
+      }
     }
   }
   return result;
@@ -64,8 +123,9 @@ function emitSessionCookie(
   sessionId: string
 ): void {
   const secure = shouldUseSecureCookie(req);
+  const signedVal = signSessionId(sessionId);
   const parts = [
-    `${COOKIE_NAME}=${encodeURIComponent(sessionId)}`,
+    `${COOKIE_NAME}=${encodeURIComponent(signedVal)}`,
     "Path=/",
     "HttpOnly",
     `Max-Age=${SESSION_MAX_AGE_SECONDS}`,
@@ -84,10 +144,10 @@ export function sessionMiddleware(
   next: NextFunction
 ): void {
   const cookies = parseCookies(req.headers.cookie);
-  const existingId = cookies[COOKIE_NAME];
+  const existingId = unsignSessionCookie(cookies[COOKIE_NAME]);
   const now = Date.now();
 
-  let sessionId = existingId;
+  let sessionId = existingId ?? undefined;
   let data = sessionId ? sessions.get(sessionId) : undefined;
 
   if (!data || data.expiresAt <= now) {
@@ -102,7 +162,7 @@ export function sessionMiddleware(
     data.expiresAt = now + SESSION_MAX_AGE_SECONDS * 1000;
   }
 
-  req.sessionId = sessionId;
+  req.sessionId = sessionId!;
   req.session = data;
 
   req.resetSession = () => {

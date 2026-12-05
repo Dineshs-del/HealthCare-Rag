@@ -1,0 +1,19 @@
+<%
+  const emptyTitle = typeof title !== "undefined" ? String(title) : "No items found";
+  const emptyDesc = typeof description !== "undefined" ? String(description) : "";
+  const emptyIcon = typeof icon !== "undefined" && icon ? String(icon) : "file";
+  const actionHref = typeof cta_href !== "undefined" && cta_href ? String(cta_href) : "";
+  const actionLabel = typeof cta_label !== "undefined" && cta_label ? String(cta_label) : "";
+%>
+<section class="empty-state">
+  <div class="empty-state-icon">
+    <%- include("icon", { name: emptyIcon, size: 26 }) %>
+  </div>
+  <h3 class="mb-2"><%= emptyTitle %></h3>
+  <% if (emptyDesc) { %>
+  <p class="text-muted mb-3"><%= emptyDesc %></p>
+  <% } %>
+  <% if (actionHref && actionLabel) { %>
+  <a href="<%= actionHref %>" class="btn btn-primary"><%= actionLabel %></a>
+  <% } %>
+</section>

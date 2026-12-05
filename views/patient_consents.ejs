@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>My Consents | Patient Portal</title>
+    <link rel="stylesheet" href="/static/css/app.css">
+</head>
+<body>
+<%- include("partials/navbar", { user, csrf_token, active_nav: "patient_consents" }) %>
+
+<nav class="breadcrumb-bar" aria-label="Breadcrumb">
+    <ol class="breadcrumb-list">
+        <li class="breadcrumb-item"><a href="/patient">Patient Portal</a></li>
+        <li class="breadcrumb-item" aria-current="page">My Consents</li>
+    </ol>
+</nav>
+
+<header class="page-header">
+    <div>
+        <div class="page-header-kicker">Patient Portal &middot; Consent Registry</div>
+        <h1 class="page-header-title">My Consents</h1>
+        <p class="page-header-subtitle">
+            Review Active, Scheduled, Expired, and Revoked doctor permissions. Revoking an active or scheduled consent takes effect immediately.
+        </p>
+    </div>
+    <div class="page-header-actions">
+        <a href="/patient/consents/new" class="btn btn-primary">
+            <%- include("components/icon", { name: "plus", size: 16 }) %>
+            <span>Grant New Consent</span>
+        </a>
+        <a href="/patient" class="btn btn-secondary">Back to Dashboard</a>
+    </div>
+</header>
+
+<% if (message) { %>
+<div class="alert alert-info" role="status" aria-live="polite">
+    <div class="alert-body"><%= message %></div>
+    <button type="button" class="btn btn-sm btn-ghost" data-alert-dismiss aria-label="Dismiss message">&times;</button>
+</div>
+<% } %>
+
+<% if (consents.length > 0) { %>
+<section class="dashboard-card">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+        <h2 class="h4 mb-0">All Record Consents</h2>
+        <span class="text-muted small tabular-nums"><%= consents.length %> consent<%= consents.length === 1 ? "" : "s" %></span>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+            <thead>
+                <tr>
+                    <th>Doctor</th>
+                    <th>Hospital</th>
+                    <th>Record</th>
+                    <th>Permission</th>
+                    <th>Valid From (UTC)</th>
+                    <th>Valid Until (UTC)</th>
+                    <th>Status</th>
+                    <th>Action</th>
+                </tr>
+            </thead>
+            <tbody>
+                <% for (const consent of consents) { %>
+                <tr>
+                    <td>
+                        <div class="fw-semibold"><%= consent.doctor_name %></div>
+                        <div class="small text-muted"><%= consent.doctor_specialty %></div>
+                    </td>
+                    <td><%= consent.hospital_name %></td>
+                    <td>
+                        <% if (consent.record_id) { %>
+                        <a href="/patient/records/<%= consent.record_id %>" class="fw-semibold"><%= consent.record_title %></a>
+                        <% } else { %>
+                        <%= consent.record_title %>
+                        <% } %>
+                    </td>
+                    <td>
+                        <% if (consent.permission === "view_and_analyze") { %>
+                        <%- include("components/status_pill", { status: "view_and_analyze", label: "View & Analyze" }) %>
+                        <% } else { %>
+                        <%- include("components/status_pill", { status: "neutral", label: "View Only" }) %>
+                        <% } %>
+                    </td>
+                    <td><code><%= consent.valid_from %></code></td>
+                    <td><code><%= consent.valid_until %></code></td>
+                    <td>
+                        <%- include("components/status_pill", { status: consent.computed_status, label: consent.computed_status }) %>
+                        <% if (consent.computed_status === "Revoked" && consent.revoked_at) { %>
+                        <div class="small text-muted mt-1">Revoked: <code><%= consent.revoked_at %></code></div>
+                        <% } %>
+                    </td>
+                    <td>
+                        <% if (consent.can_revoke) { %>
+                        <%- include("components/confirm_button", {
+                            dialog_id: "revoke-consent-" + consent.consent_id,
+                            button_label: "Revoke",
+                            button_class: "btn btn-sm btn-outline-danger",
+                            dialog_title: "Confirm Consent Revocation",
+                            dialog_message: "Are you sure you want to revoke " + consent.doctor_name + "'s access to \"" + consent.record_title + "\"? Access to search, timeline, flags, and AI analysis on this record will be blocked immediately.",
+                            action: "/patient/consents/" + consent.consent_id + "/revoke",
+                            csrf_token: csrf_token
+                        }) %>
+                        <% } else { %>
+                        <span class="text-muted small">—</span>
+                        <% } %>
+                    </td>
+                </tr>
+                <% } %>
+            </tbody>
+        </table>
+    </div>
+</section>
+<% } else { %>
+<%- include("components/empty_state", {
+    title: "No Consents Granted Yet",
+    description: "You have not granted any doctor consents yet.",
+    icon: "shield",
+    cta_href: "/patient/consents/new",
+    cta_label: "Grant Your First Consent"
+}) %>
+<% } %>
+
+<%- include("partials/footer") %>
+</body>
+</html>

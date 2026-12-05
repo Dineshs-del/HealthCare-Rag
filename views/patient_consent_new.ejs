@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Grant Consent | Patient Portal</title>
+    <link rel="stylesheet" href="/static/css/app.css">
+</head>
+<body>
+<%- include("partials/navbar", { user, csrf_token, active_nav: "patient_consent_new" }) %>
+
+<nav class="breadcrumb-bar" aria-label="Breadcrumb">
+    <ol class="breadcrumb-list">
+        <li class="breadcrumb-item"><a href="/patient">Patient Portal</a></li>
+        <li class="breadcrumb-item"><a href="/patient/consents">My Consents</a></li>
+        <li class="breadcrumb-item" aria-current="page">Grant Consent</li>
+    </ol>
+</nav>
+
+<header class="page-header">
+    <div>
+        <div class="page-header-kicker">Patient Portal &middot; Consent Authorization</div>
+        <h1 class="page-header-title">Grant Consent</h1>
+        <p class="page-header-subtitle">
+            Authorise a specific doctor to access one of your medical records for a defined UTC time window (up to 365 days).
+        </p>
+    </div>
+    <div class="page-header-actions">
+        <a href="/patient/consents" class="btn btn-secondary">Back to My Consents</a>
+    </div>
+</header>
+
+<% if (message) { %>
+<div class="alert alert-danger" role="alert">
+    <div class="alert-body"><%= message %></div>
+</div>
+<% } %>
+
+<% if (records.length === 0) { %>
+<%- include("components/empty_state", {
+    title: "No Medical Records Available",
+    description: "You have no medical records available to grant consent on.",
+    icon: "file",
+    cta_href: "/patient",
+    cta_label: "Back to Dashboard"
+}) %>
+<% } else if (doctors.length === 0) { %>
+<%- include("components/empty_state", {
+    title: "No Active Doctors Registered",
+    description: "No active doctors are registered in the system yet.",
+    icon: "user",
+    cta_href: "/patient",
+    cta_label: "Back to Dashboard"
+}) %>
+<% } else { %>
+<form method="post" action="/patient/consents/new" id="grantConsentForm">
+    <input type="hidden" name="csrf_token" value="<%= csrf_token %>">
+
+    <section class="dashboard-card mb-4">
+        <div class="d-flex align-items-center gap-2 mb-3">
+            <span class="flow-step-num" style="margin-bottom: 0;">1</span>
+            <h2 class="h4 mb-0">Select Medical Record &amp; Doctor</h2>
+        </div>
+
+        <div class="row">
+            <div class="col-md-6 form-group mb-0">
+                <label for="record_id" class="form-label">Medical Record</label>
+                <select class="form-select" id="record_id" name="record_id" required>
+                    <option value="all" <%= !preselected_record_id ? "selected" : "" %>>
+                        All My Active Records (<%= records.length %> record<%= records.length === 1 ? "" : "s" %> — grant on all at once)
+                    </option>
+                    <% for (const record of records) { %>
+                    <option value="<%= record.record_id %>" <%= preselected_record_id === record.record_id ? "selected" : "" %>>
+                        <%= record.record_title %> — <%= record.record_type %> (<%= record.hospital_name %><%= record.record_date ? ", " + record.record_date : "" %>)
+                    </option>
+                    <% } %>
+                </select>
+            </div>
+
+            <div class="col-md-6 form-group mb-0">
+                <label for="doctor_user_id" class="form-label">Doctor</label>
+                <select class="form-select" id="doctor_user_id" name="doctor_user_id" required>
+                    <% for (let i = 0; i < doctors.length; i++) { const doc = doctors[i]; %>
+                    <option value="<%= doc.user_id %>" <%= i === 0 ? "selected" : "" %>>
+                        <%= doc.full_name %> — <%= doc.specialty %> (<%= doc.hospital_name %>)
+                    </option>
+                    <% } %>
+                </select>
+            </div>
+        </div>
+    </section>
+
+    <section class="dashboard-card mb-4">
+        <div class="d-flex align-items-center gap-2 mb-3">
+            <span class="flow-step-num" style="margin-bottom: 0;">2</span>
+            <h2 class="h4 mb-0">Choose Permission Level</h2>
+        </div>
+
+        <div class="choice-card-grid">
+            <label class="choice-card" for="perm_view">
+                <input
+                    type="radio"
+                    name="permission"
+                    id="perm_view"
+                    value="view"
+                    required
+                >
+                <div>
+                    <div class="fw-semibold mb-1">
+                        View only (<code>view</code>)
+                    </div>
+                    <div class="small text-muted">
+                        "view" lets the doctor read the record, search it with BM25, and include it in the Longitudinal Timeline and Contradiction Detection. It never reaches the AI Summary engine.
+                    </div>
+                </div>
+            </label>
+
+            <label class="choice-card" for="perm_view_and_analyze">
+                <input
+                    type="radio"
+                    name="permission"
+                    id="perm_view_and_analyze"
+                    value="view_and_analyze"
+                    checked
+                    required
+                >
+                <div>
+                    <div class="fw-semibold mb-1">
+                        View and analyze (<code>view_and_analyze</code>)
+                    </div>
+                    <div class="small text-muted">
+                        "view and analyze" lets the doctor read the record and also lets the AI assistant analyse de-identified snippets from it for that doctor.
+                    </div>
+                </div>
+            </label>
+        </div>
+    </section>
+
+    <section class="dashboard-card mb-4">
+        <div class="d-flex align-items-center gap-2 mb-3">
+            <span class="flow-step-num" style="margin-bottom: 0;">3</span>
+            <h2 class="h4 mb-0">Define Validity Window (UTC)</h2>
+        </div>
+
+        <div class="row">
+            <div class="col-md-6 form-group mb-0">
+                <label for="valid_from" class="form-label">Valid From (UTC)</label>
+                <input
+                    type="datetime-local"
+                    class="form-control tabular-nums"
+                    id="valid_from"
+                    name="valid_from"
+                    value="<%= default_valid_from %>"
+                    required
+                >
+                <div class="form-text">All timestamps are stored in UTC ISO-8601 format. Set a future start time to create a Scheduled consent.</div>
+            </div>
+
+            <div class="col-md-6 form-group mb-0">
+                <label for="valid_until" class="form-label">Valid Until (UTC)</label>
+                <input
+                    type="datetime-local"
+                    class="form-control tabular-nums"
+                    id="valid_until"
+                    name="valid_until"
+                    value="<%= default_valid_until %>"
+                    required
+                >
+                <div class="form-text">Must be after start time, in the future, and at most 365 days long.</div>
+            </div>
+        </div>
+    </section>
+
+    <section class="dashboard-card mb-4" style="background-color: var(--bg-surface-subtle);">
+        <div class="d-flex align-items-center gap-2 mb-3">
+            <span class="flow-step-num" style="margin-bottom: 0;">4</span>
+            <h2 class="h4 mb-0">Review Authorization Summary Before Submitting</h2>
+        </div>
+        <div class="row small mb-4">
+            <div class="col-md-3">
+                <div class="text-muted">Selected Record</div>
+                <div class="fw-semibold" id="summaryRecordText">Not selected yet</div>
+            </div>
+            <div class="col-md-3">
+                <div class="text-muted">Authorised Doctor</div>
+                <div class="fw-semibold" id="summaryDoctorText">Not selected yet</div>
+            </div>
+            <div class="col-md-3">
+                <div class="text-muted">Permission Scope</div>
+                <div class="fw-semibold" id="summaryPermissionText">View Only (view)</div>
+            </div>
+            <div class="col-md-3">
+                <div class="text-muted">UTC Validity Window</div>
+                <div class="fw-semibold tabular-nums" id="summaryWindowText">—</div>
+            </div>
+        </div>
+
+        <div class="d-flex flex-wrap gap-2">
+            <button type="submit" class="btn btn-primary" data-loading-text="Granting Consent...">
+                <%- include("components/icon", { name: "shield", size: 16 }) %>
+                <span>Grant Consent</span>
+            </button>
+            <a href="/patient/consents" class="btn btn-secondary">Cancel</a>
+        </div>
+    </section>
+</form>
+<% } %>
+
+<%- include("partials/footer") %>
+</body>
+</html>

@@ -2,16 +2,28 @@ import "dotenv/config";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import express from "express";
-import { initializeStore } from "./src/store.js";
-import { sessionMiddleware } from "./src/middleware/session.js";
-import { authRouter } from "./src/routes/authRoutes.js";
+import {
+  enableDiskPersistence,
+  getStoreLoadState,
+  initializeStore,
+} from "./src/store.js";
+import {
+  assertProductionSessionSecret,
+  createCsrfToken,
+  sessionMiddleware,
+} from "./src/middleware/session.js";
+import { authRouter, getCurrentUser } from "./src/routes/authRoutes.js";
 import { adminRouter } from "./src/routes/adminRoutes.js";
 import { doctorRouter } from "./src/routes/doctorRoutes.js";
+import { patientRouter } from "./src/routes/patientRoutes.js";
+import { staffRouter } from "./src/routes/staffRoutes.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
+assertProductionSessionSecret();
 initializeStore();
+enableDiskPersistence();
 
 const app = express();
 app.set("trust proxy", 1);
@@ -24,7 +36,7 @@ app.use((_req, res, next) => {
   next();
 });
 
-app.use(express.urlencoded({ extended: false }));
+app.use(express.urlencoded({ extended: false, limit: "2mb" }));
 app.use(sessionMiddleware);
 app.use("/static", express.static(path.join(__dirname, "public")));
 
@@ -39,9 +51,41 @@ app.get("/health", (_req, res) => {
   });
 });
 
+app.get("/healthz", (_req, res) => {
+  res.json({
+    status: "ok",
+    store: getStoreLoadState(),
+  });
+});
+
 app.use(authRouter);
 app.use(adminRouter);
 app.use(doctorRouter);
+app.use(patientRouter);
+app.use(staffRouter);
+
+app.use((req, res) => {
+  res.status(404).render("error_404", {
+    user: getCurrentUser(req),
+    csrf_token: createCsrfToken(req),
+    message: "The requested page could not be found.",
+  });
+});
+
+app.use(
+  (
+    err: unknown,
+    req: express.Request,
+    res: express.Response,
+    _next: express.NextFunction
+  ) => {
+    console.error("Unhandled request error:", err);
+    res.status(500).render("error_500", {
+      user: getCurrentUser(req),
+      csrf_token: createCsrfToken(req),
+    });
+  }
+);
 
 const PORT = Number(process.env.PORT) || 3000;
 const HOST = "0.0.0.0";

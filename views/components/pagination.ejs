@@ -1,0 +1,22 @@
+<%
+  const pageInfo = typeof pagination !== "undefined" && pagination ? pagination : { page: 1, total_pages: 1, has_prev: false, has_next: false };
+  const baseUrl = typeof base_path !== "undefined" ? String(base_path) : "";
+%>
+<nav aria-label="Pagination" class="d-flex justify-content-between align-items-center flex-wrap gap-2 mt-4 pt-3 border-top">
+  <span class="text-muted small tabular-nums">
+    Page <strong><%= pageInfo.page %></strong> of <strong><%= pageInfo.total_pages %></strong>
+  </span>
+  <div class="d-flex gap-2">
+    <% if (pageInfo.has_prev) { %>
+    <a href="<%= baseUrl %>?page=<%= pageInfo.page - 1 %>" class="btn btn-sm btn-secondary">Previous</a>
+    <% } else { %>
+    <button type="button" class="btn btn-sm btn-secondary" disabled>Previous</button>
+    <% } %>
+
+    <% if (pageInfo.has_next) { %>
+    <a href="<%= baseUrl %>?page=<%= pageInfo.page + 1 %>" class="btn btn-sm btn-secondary">Next</a>
+    <% } else { %>
+    <button type="button" class="btn btn-sm btn-secondary" disabled>Next</button>
+    <% } %>
+  </div>
+</nav>
