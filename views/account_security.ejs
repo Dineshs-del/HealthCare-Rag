@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Security &amp; Sign-ins | Healthcare RAG Platform</title>
+    <link rel="stylesheet" href="/static/css/app.css">
+</head>
+<body>
+    <%- include("partials/navbar", { user, csrf_token, active_nav: "account_security" }) %>
+
+    <nav class="breadcrumb-bar" aria-label="Breadcrumb">
+        <ol class="breadcrumb-list">
+            <li class="breadcrumb-item"><a href="/dashboard">Account</a></li>
+            <li class="breadcrumb-item" aria-current="page">Security &amp; Sign-ins</li>
+        </ol>
+    </nav>
+
+    <header class="page-header">
+        <div>
+            <div class="page-header-kicker">Account Security Center</div>
+            <h1 class="page-header-title">Security &amp; Recent Sign-ins</h1>
+            <p class="page-header-subtitle">
+                Manage Two-Factor Authentication (TOTP), inspect active sessions, and review recent sign-in activity on your account.
+            </p>
+        </div>
+        <div class="page-header-actions">
+            <a href="/account/security/2fa" class="btn btn-primary">Manage 2FA</a>
+            <a href="/account/security/sessions" class="btn btn-secondary">Active Sessions (<%= active_sessions_count %>)</a>
+        </div>
+    </header>
+
+    <% if (message) { %>
+    <div class="alert alert-info mb-4" role="status">
+        <div class="alert-body"><%= message %></div>
+        <button type="button" class="btn btn-sm btn-ghost" data-alert-dismiss aria-label="Dismiss message">&times;</button>
+    </div>
+    <% } %>
+
+    <section class="stat-grid mb-4" aria-label="Security posture metrics">
+        <article class="card-surface">
+            <div class="small text-muted mb-1">Two-Factor Authentication (2FA)</div>
+            <div class="mb-2">
+                <% if (user.totp_enabled) { %>
+                    <%- include("components/status_pill", { status: "active", label: "Enabled" }) %>
+                <% } else { %>
+                    <%- include("components/status_pill", { status: "warning", label: "Not Enabled" }) %>
+                <% } %>
+            </div>
+            <div class="small text-muted mb-3">
+                <% if (user.totp_enabled) { %>
+                    Enrolled <%= user.totp_enrolled_at ? user.totp_enrolled_at : "" %> &middot; <%= user.recovery_codes_remaining %> recovery code(s) left.
+                <% } else { %>
+                    Protect your account with a 6-digit TOTP authenticator app.
+                <% } %>
+            </div>
+            <a href="/account/security/2fa" class="btn btn-sm btn-secondary">
+                <%= user.totp_enabled ? "Configure 2FA" : "Enable 2FA" %>
+            </a>
+        </article>
+
+        <article class="card-surface">
+            <div class="small text-muted mb-1">Active Sessions</div>
+            <div class="h3 mb-1 tabular-nums"><%= active_sessions_count %></div>
+            <div class="small text-muted mb-3">
+                Idle timeout: <strong><%= idle_timeout_minutes %> min</strong> &middot; Max lifetime: <strong><%= absolute_lifetime_hours %> hours</strong>.
+            </div>
+            <a href="/account/security/sessions" class="btn btn-sm btn-secondary">Manage Sessions</a>
+        </article>
+
+        <article class="card-surface">
+            <div class="small text-muted mb-1">Password Policy</div>
+            <div class="h4 mb-1">12+ Characters</div>
+            <div class="small text-muted mb-3">
+                Blocks common/breached passwords, personal identifiers, and reuse of your last 5 passwords.
+            </div>
+            <a href="/account/change-password" class="btn btn-sm btn-secondary">Change Password</a>
+        </article>
+    </section>
+
+    <section class="dashboard-card">
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+            <div>
+                <h2 class="h4 mb-0">Recent Sign-ins</h2>
+                <div class="small text-muted">
+                    Coarse device family and truncated IP prefix (never full IP addresses or raw user-agent strings).
+                </div>
+            </div>
+            <span class="text-muted small tabular-nums"><%= recent_sign_ins.length %> event<%= recent_sign_ins.length === 1 ? "" : "s" %></span>
+        </div>
+
+        <% if (recent_sign_ins.length === 0) { %>
+            <%- include("components/empty_state", {
+                icon: "clock",
+                title: "No Sign-in History Yet",
+                description: "Recent sign-ins and new-device alerts will appear here."
+            }) %>
+        <% } else { %>
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th>When (UTC)</th>
+                        <th>Device</th>
+                        <th>Network Prefix</th>
+                        <th>Status</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <% for (const ev of recent_sign_ins) { %>
+                    <tr>
+                        <td><code><%= ev.occurred_at %></code></td>
+                        <td>
+                            <span class="fw-semibold"><%= ev.coarse_device %></span>
+                            <% if (ev.is_new_device) { %>
+                                <span class="ms-1">
+                                    <%- include("components/status_pill", { status: "warning", label: "New device" }) %>
+                                </span>
+                            <% } %>
+                        </td>
+                        <td><code><%= ev.ip_prefix %></code></td>
+                        <td>
+                            <% if (ev.outcome === "success") { %>
+                                <%- include("components/status_pill", { status: "active", label: "Signed in" }) %>
+                            <% } else { %>
+                                <%- include("components/status_pill", { status: "denied", label: ev.outcome }) %>
+                            <% } %>
+                        </td>
+                    </tr>
+                    <% } %>
+                </tbody>
+            </table>
+        </div>
+        <% } %>
+    </section>
+
+    <%- include("partials/footer") %>
+</body>
+</html>

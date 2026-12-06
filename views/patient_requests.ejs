@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Doctor Access Requests | Patient Portal</title>
+    <link rel="stylesheet" href="/static/css/app.css">
+</head>
+<body>
+<%- include("partials/navbar", {
+    user,
+    csrf_token,
+    active_nav: "patient_requests"
+}) %>
+
+<nav class="breadcrumb-bar" aria-label="Breadcrumb">
+    <ol class="breadcrumb-list">
+        <li class="breadcrumb-item"><a href="/patient">Patient Portal</a></li>
+        <li class="breadcrumb-item" aria-current="page">Doctor Access Requests</li>
+    </ol>
+</nav>
+
+<header class="page-header">
+    <div>
+        <div class="page-header-kicker">Patient Portal &middot; Consent &amp; Access Requests</div>
+        <h1 class="page-header-title">Doctor Access Requests</h1>
+        <p class="page-header-subtitle">
+            Review requests from doctors asking to access your medical records. A request never grants access unless you review it, choose which records to share, and click Approve.
+        </p>
+    </div>
+    <div class="page-header-actions">
+        <a href="/patient/consents" class="btn btn-secondary">My Consents</a>
+        <a href="/patient" class="btn btn-secondary">Back to Dashboard</a>
+    </div>
+</header>
+
+<% if (message) { %>
+<div class="alert alert-info mb-4" role="status" aria-live="polite">
+    <div class="alert-body"><%= message %></div>
+    <button type="button" class="btn btn-sm btn-ghost" data-alert-dismiss aria-label="Dismiss">&times;</button>
+</div>
+<% } %>
+
+<section class="card-surface mb-4" aria-labelledby="pendingRequestsHeading">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+        <div>
+            <h2 id="pendingRequestsHeading" class="h4 mb-0">Pending Requests Awaiting Your Decision</h2>
+            <p class="text-muted small mb-0">Requests automatically expire 7 days after they are sent if left unanswered.</p>
+        </div>
+        <%- include("components/status_pill", {
+            status: pending_requests.length > 0 ? "pending" : "active",
+            label: pending_requests.length + " pending"
+        }) %>
+    </div>
+
+    <% if (pending_requests.length === 0) { %>
+        <p class="text-muted mb-0">You have no pending doctor access requests right now.</p>
+    <% } else { %>
+        <div class="d-flex flex-column gap-3">
+            <% pending_requests.forEach(function(reqItem) { %>
+            <article class="border rounded p-3" style="background-color: var(--bg-surface-subtle);">
+                <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-2">
+                    <div>
+                        <div class="fw-semibold"><%= reqItem.doctor_name %> <span class="text-muted small">(<%= reqItem.doctor_specialty %>)</span></div>
+                        <div class="small text-muted">Hospital: <strong><%= reqItem.hospital_name %></strong></div>
+                    </div>
+                    <%- include("components/status_pill", { status: "pending", label: "Pending Review" }) %>
+                </div>
+
+                <div class="row g-2 small mb-2">
+                    <div class="col-md-6">
+                        <strong>Requested Permission:</strong> <%= reqItem.requested_permission_label %>
+                    </div>
+                    <div class="col-md-6">
+                        <strong>Requested Duration:</strong> <%= reqItem.requested_duration_days %> days
+                    </div>
+                    <div class="col-md-6">
+                        <strong>Date Requested (UTC):</strong> <code><%= reqItem.created_at %></code>
+                    </div>
+                    <div class="col-md-6">
+                        <strong>Request Expires (UTC):</strong> <code><%= reqItem.expires_at %></code>
+                    </div>
+                </div>
+
+                <div class="p-2 bg-white border rounded small mb-3">
+                    <div class="fw-semibold text-muted mb-1">Doctor's Stated Purpose:</div>
+                    <div><%= reqItem.purpose %></div>
+                </div>
+
+                <div class="d-flex justify-content-end">
+                    <a href="/patient/requests/<%= reqItem.id %>/review" class="btn btn-sm btn-primary">
+                        Review &amp; Respond
+                    </a>
+                </div>
+            </article>
+            <% }); %>
+        </div>
+    <% } %>
+</section>
+
+<section class="card-surface" aria-labelledby="historyRequestsHeading">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+        <div>
+            <h2 id="historyRequestsHeading" class="h4 mb-0">Request History</h2>
+            <p class="text-muted small mb-0">Previously approved, denied, cancelled, or expired requests.</p>
+        </div>
+        <span class="small text-muted tabular-nums"><%= history_requests.length %> record<%= history_requests.length === 1 ? "" : "s" %></span>
+    </div>
+
+    <% if (history_requests.length === 0) { %>
+        <p class="text-muted mb-0">No past access requests yet.</p>
+    <% } else { %>
+        <div class="d-flex flex-column gap-3">
+            <% history_requests.forEach(function(reqItem) { %>
+            <article class="border rounded p-3">
+                <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-2">
+                    <div>
+                        <div class="fw-semibold"><%= reqItem.doctor_name %> <span class="text-muted small">(<%= reqItem.doctor_specialty %>)</span></div>
+                        <div class="small text-muted">Hospital: <strong><%= reqItem.hospital_name %></strong></div>
+                    </div>
+                    <%- include("components/status_pill", { status: reqItem.status, label: reqItem.status_label }) %>
+                </div>
+
+                <div class="row g-2 small mb-2">
+                    <div class="col-md-6">
+                        <strong>Requested Permission:</strong> <%= reqItem.requested_permission_label %>
+                    </div>
+                    <div class="col-md-6">
+                        <strong>Requested Duration:</strong> <%= reqItem.requested_duration_days %> days
+                    </div>
+                    <div class="col-md-6">
+                        <strong>Date Requested (UTC):</strong> <code><%= reqItem.created_at %></code>
+                    </div>
+                    <div class="col-md-6">
+                        <strong>Expires / Responded (UTC):</strong> <code><%= reqItem.responded_at || reqItem.expires_at %></code>
+                    </div>
+                </div>
+
+                <div class="small mb-2">
+                    <strong>Purpose:</strong> <%= reqItem.purpose %>
+                </div>
+
+                <% if (reqItem.response_note) { %>
+                <div class="small text-muted mb-2">
+                    <strong>Your Response Note:</strong> <%= reqItem.response_note %>
+                </div>
+                <% } %>
+
+                <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mt-2">
+                    <a href="/patient/requests/<%= reqItem.id %>/review" class="btn btn-sm btn-secondary">
+                        View Details
+                    </a>
+                    <% if (reqItem.status === "approved") { %>
+                    <a href="/patient/consents" class="btn btn-sm btn-outline-danger">
+                        Manage / Revoke Consents in My Consents
+                    </a>
+                    <% } %>
+                </div>
+            </article>
+            <% }); %>
+        </div>
+    <% } %>
+</section>
+
+<%- include("partials/footer") %>
+</body>
+</html>

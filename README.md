@@ -46,7 +46,9 @@ A permission-aware, multi-tenant clinical documentation and decision-assistance 
    ```bash
    cp .env.example .env
    ```
-   - `SESSION_SECRET`: Required when `NODE_ENV=production` (the server refuses to start in production without a strong secret).
+   - `SESSION_SECRET`: Required (at least 32 characters) when `NODE_ENV=production` (the server refuses to start in production without a strong secret).
+   - `AUTH_ENCRYPTION_KEY`: Required (at least 32 characters) when `NODE_ENV=production` to derive the AES-256-GCM key used to encrypt TOTP secrets at rest.
+   - `SESSION_SAMESITE`: Optional (`Strict` by default; may be set to `Lax` if cross-origin top-level navigation is required).
    - `GROQ_API_KEY`: Optional. When set (with `AI_PROVIDER=groq`), enables live `llama-3.3-70b-versatile` calls on `/doctor/patients/:patientId/ai`.
    - `PORT`: Defaults to `3000`.
 
@@ -71,17 +73,60 @@ A permission-aware, multi-tenant clinical documentation and decision-assistance 
 
 ## End-to-End Real User Workflow
 
-1. **Initialize Hospital & Admin Account**: On first run, visit `/login` and complete the **First-Run Workspace Setup** to create your hospital and administrator account.
-2. **Register a Doctor**: Sign in as the administrator on `/admin` and register a doctor in your hospital.
+1. **Initialize Hospital & Admin Account**: On first run, visit `/login` and complete the **First-Run Workspace Setup** to create your hospital and administrator account, then complete mandatory **Two-Factor Authentication (2FA)** enrolment (`/account/security/2fa`) and save your 10 one-time recovery codes.
+2. **Register a Doctor**: Sign in as the administrator on `/admin` and register a doctor in your hospital (doctors must also enrol 2FA on first sign-in before accessing clinical workspaces).
 3. **Register a Patient & Create Portal Login**: On `/admin` (or as a doctor on `/doctor/patients`), register a patient in your hospital. Then on `/admin`, click **Create Portal Login** to issue a temporary password for the patient.
 4. **Upload & Confirm Clinical Records**: From `/admin` or `/doctor/patients`, click **+ Add Record** (`/staff/patients/:patientId/records/new`), paste clinical text or upload a `.txt` / text-based `.pdf` file, review/edit the extracted items, and click **Confirm and save**.
-5. **Patient First Login & Consent Grant**: Sign in as the patient using the temporary password, complete the forced password change (`/account/change-password`), open `/patient/records`, and grant `view` or `view_and_analyze` consent to the doctor.
-6. **Doctor Clinical Review**: Sign in as the doctor and open `/doctor/patients/:patientId` to search authorised records, inspect the longitudinal timeline, review contradiction flags, and generate citation-verified summaries.
+5. **Patient First Login & Consent Grant (Single, Group/Bulk, or Doctor Access Request Approval)**:
+   - **Patient-Initiated Grant (`/patient/consents/new`)**: Sign in as the patient using the temporary password, complete the forced password change (`/account/change-password`), optionally enable 2FA from the Patient Dashboard banner or `/account/security/2fa`, and open `/patient/consents/new`. Patients can share a **single record**, a saved **Record Group** (`/patient/groups`), **Quick Filter** matches (by document type, hospital, and date range), or **All My Active Records** (requiring explicit confirmation that future uploads are never included). Step-up verification (`/account/reverify`) is required for consent creation and revocation.
+   - **Record Groups & Snapshot Guarantees (`/patient/groups`, `/patient/consents`)**:
+     - Groups are patient-owned labels (`1–60` chars, unique per patient) that never leak to doctors. Deleting a group never revokes existing consents.
+     - Group and bulk grants create ordinary per-record `patientConsents` entries tagged with a `groupGrantId` and routed through the single authorization gate `getAuthorizedRecords()`.
+     - **Strict Snapshot Semantics**: Adding records to a group (or uploading new records) after granting never grants access automatically. If new records are added to a linked group, `/patient/groups/:groupId` and `/patient/consents` display an alert allowing the patient to review and update shared records (`/patient/consents/groups/:grantId/edit`) while keeping the original permission and end date locked.
+     - **Limits & Integrity**: Bulk grants are capped at **500 records per grant** and **30 group grants per hour**, validate ownership and non-withdrawn status atomically (all-or-nothing), skip duplicate records already shared with equal or higher active permission, and support **Revoke one** (`Partially revoked`) or **Revoke all** (`Revoked`).
+   - **Doctor Access Request & Patient Approval Workflow**:
+     1. **Doctor Requests Access**: When a doctor has no active or scheduled consent for a patient in their own hospital, they click **Request access** (`/doctor/patients/:patientId/request-access`), select a permission level (`view` = read the records; `view_and_analyze` = also allow AI analysis), choose a duration (`7`, `30`, `90`, `180`, or `365` days), and enter a plain-text clinical purpose (`10–500` characters). A request alone grants **zero** access and leaks zero record counts or titles.
+     2. **Request Rules & Limits**: Maximum 1 pending request per doctor–patient pair; 24-hour cooldown after a denial before the same doctor can re-request for the same patient; maximum 10 requests per doctor per day across all patients; requests automatically expire after 7 days (`getEffectiveRequestStatus` computes expiry lazily on read). Doctors can view and cancel their pending requests at `/doctor/requests`.
+     3. **Patient Reviews & Approves or Denies**: The patient sees an in-app badge on **Requests** (`/patient/requests`) and a dashboard notice. On `/patient/requests/:requestId/review`, the patient selects which specific records to share (manually, via a saved Record Group, or via Quick Filter—none preselected by default), may lower the permission level or shorten the end date (never raise permission or extend duration beyond what was requested), optionally adds a response note (up to 300 characters), and clicks **Approve** or **Deny** (step-up protected).
+     4. **Consent Creation & Immediate Revocation**: Approval calls the existing `grantRecordConsent` service for each selected record and stores the resulting consent IDs on the request. Denial creates no consent. Patients can revoke any approved consent, revoke an entire group grant, or bulk-revoke all active consents at `/patient/consents`, which immediately cuts off doctor access while preserving the historical request status as `Approved`.
+6. **Doctor Clinical Review**: Sign in as the doctor and open `/doctor/patients/:patientId` to view the approved consent window and permission, search authorised records, inspect the longitudinal timeline, review contradiction flags, and generate citation-verified summaries.
 
 ---
 
-## Persistence & Session Architecture
+## Authentication & Security Controls
 
-- **Application Data (`data/store.json`)**: All hospitals, users, patients, medical records, extracted clinical items, consents, flag reviews, and audit logs are persisted to `data/store.json` using debounced atomic writes (writing to a temporary file in `data/` and renaming over `data/store.json`). If `data/store.json` is missing on startup, the store starts empty. If `data/store.json` is corrupt, the server copies it to a timestamped `.corrupt.<timestamp>.bak` backup file, logs a warning, and starts with an empty store.
+- **Two-Factor Authentication (RFC 6238 TOTP)**:
+  - Built using Node's native `node:crypto` (HMAC-SHA1, 30-second steps, 6 digits, +/- 1 step clock-skew tolerance, replay rejection via `lastTotpStep`, and 5-attempts-per-15-minutes rate limit).
+  - Secrets are encrypted at rest with **AES-256-GCM** using a key derived from `AUTH_ENCRYPTION_KEY`.
+  - Mandatory enrolment gate in `enforceAuthGatesMiddleware` blocks doctors and hospital admins from reaching any workspace until 2FA is enabled. Patients may enable/disable 2FA voluntarily.
+  - Enrolment generates 10 one-time recovery codes (shown once, stored only as scrypt hashes).
+  - Two-step login issues a 5-minute `pending-2fa` session state with zero access to data until step 2 succeeds and rotates the session ID.
+- **Step-Up Verification (`requireRecentAuth`)**:
+  - Requires fresh password (+ TOTP/recovery code if enabled) verification within the last 5 minutes via `/account/reverify` before granting or bulk-revoking consent, approving or denying access requests, registering/deactivating doctors, creating patient portal logins, resetting 2FA or passwords, changing own password, or disabling own 2FA.
+- **Password Policy & Recovery**:
+  - Passwords require at least 12 non-whitespace characters, reject 230+ common/breached passwords (`src/data/commonPasswords.ts`), reject substrings from the user's full name or email username, and reject reuse of the user's last 5 passwords.
+  - Password changes and resets revoke existing active sessions (`changeUserPassword` keeps only the current session; admin/recovery resets revoke all sessions).
+- **Session Hardening & Login Visibility**:
+  - Role-based idle timeouts (**15 minutes** for doctors/admins, **30 minutes** for patients) and absolute lifetimes (**8 hours** for doctors/admins, **12 hours** for patients).
+  - Cookies set `HttpOnly`, `SameSite=Strict` (configurable via `SESSION_SAMESITE`), `Path=/`, and `__Host-healthcare_session` + `Secure` over HTTPS / `NODE_ENV=production` (falling back to `healthcare_session` on plain HTTP localhost).
+  - Active-user checks reject deactivated accounts on every request, and doctor deactivation immediately revokes all active sessions.
+  - Users can view/revoke individual sessions or click **Sign out everywhere** at `/account/security/sessions`, and inspect coarse device + truncated IP prefix history ("Recent sign-ins") at `/account/security` and `/patient/access-log`.
+- **Brute Force & Anti-Enumeration**:
+  - Progressive lockout (`5 -> 1 min`, `6 -> 5 min`, `7 -> 15 min`, `8+ -> 60 min`) per account and per IP, identical generic login error responses, and dummy scrypt hashing on unknown emails to equalize response timing.
+
+---
+
+## Security Limitations & Notifications
+
+- **No Outbound Email or SMS Sending**: Access request notifications and account resets do not send email or SMS. Requests appear in-app, and password resets are handled either by an admin issuing a temporary password (forcing change at next login) or by a patient using a saved one-time 2FA recovery code at `/reset-password/recovery`.
+- **Manual TOTP Setup URI Only (No QR Code Image)**: Because external QR code services/CDNs and extra QR packages are disallowed, `/account/security/2fa` displays the `otpauth://` provisioning URI and Base32 manual secret text instead of a rendered QR code graphic.
+- **No Passkeys / WebAuthn Yet**: Only password + RFC 6238 TOTP + scrypt-hashed recovery codes are implemented.
+- **Local Store & Session Storage**: Active session metadata is stored in memory alongside `data/store.json` (debounced atomic file writes) rather than a dedicated external session store or database (such as Redis/PostgreSQL).
+- **Compliance Disclaimer**: Although this platform implements defense-in-depth authentication and consent controls, it is an educational/demonstration clinical prototype and is **not** certified or audited for regulatory compliance (such as HIPAA, HITECH, or GDPR).
+
+---
+
+## Persistence & Health Check
+
+- **Application Data (`data/store.json`)**: All hospitals, users, patients, medical records, extracted clinical items, consents, access requests (`accessRequests`), flag reviews, user sessions (`userSessions`), login events (`loginEvents`), and audit logs are persisted to `data/store.json` using debounced atomic writes (writing to a temporary file in `data/` and renaming over `data/store.json`). If `data/store.json` is missing on startup, the store starts empty. If `data/store.json` is corrupt, the server copies it to a timestamped `.corrupt.<timestamp>.bak` backup file, logs a warning, and starts with an empty store.
 - **Health Check (`GET /healthz`)**: Returns JSON with service status and store persistence load status without exposing any patient data.
-- **In-Memory Sessions**: HTTP session tokens are signed with HMAC-SHA256 cookies and stored in an in-memory map (`src/middleware/session.ts`). Restarting the server preserves all application data in `data/store.json` while requiring signed-in users to log in again.

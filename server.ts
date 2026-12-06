@@ -12,7 +12,12 @@ import {
   createCsrfToken,
   sessionMiddleware,
 } from "./src/middleware/session.js";
-import { authRouter, getCurrentUser } from "./src/routes/authRoutes.js";
+import { assertProductionAuthEncryptionKey } from "./src/services/totpService.js";
+import {
+  authRouter,
+  enforceAuthGatesMiddleware,
+  getCurrentUser,
+} from "./src/routes/authRoutes.js";
 import { adminRouter } from "./src/routes/adminRoutes.js";
 import { doctorRouter } from "./src/routes/doctorRoutes.js";
 import { patientRouter } from "./src/routes/patientRoutes.js";
@@ -22,6 +27,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 assertProductionSessionSecret();
+assertProductionAuthEncryptionKey();
 initializeStore();
 enableDiskPersistence();
 
@@ -39,6 +45,7 @@ app.use((_req, res, next) => {
 app.use(express.urlencoded({ extended: false, limit: "2mb" }));
 app.use(sessionMiddleware);
 app.use("/static", express.static(path.join(__dirname, "public")));
+app.use(enforceAuthGatesMiddleware);
 
 app.get("/", (_req, res) => {
   res.render("index");

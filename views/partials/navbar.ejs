@@ -3,6 +3,7 @@
   const csrfVal = typeof csrf_token !== "undefined" ? csrf_token : "";
   const activeNav = typeof active_nav !== "undefined" ? String(active_nav) : "";
   const activePatientId = typeof sidebar_patient_id !== "undefined" && sidebar_patient_id ? Number(sidebar_patient_id) : null;
+  const pendingReqCount = typeof pending_requests_count !== "undefined" ? Number(pending_requests_count) : 0;
   const roleLabel = currentUser
     ? currentUser.role.charAt(0).toUpperCase() + currentUser.role.slice(1)
     : "";
@@ -89,10 +90,29 @@
           </a>
         </li>
         <li>
+          <a href="/patient/requests" class="sidebar-link <%= activeNav === 'patient_requests' ? 'is-active' : '' %>">
+            <span class="sidebar-link-main">
+              <%- include("../components/icon", { name: "alert", size: 17 }) %>
+              <span>Requests</span>
+            </span>
+            <% if (pendingReqCount > 0) { %>
+            <span class="badge bg-danger ms-auto tabular-nums" aria-label="<%= pendingReqCount %> pending requests"><%= pendingReqCount %></span>
+            <% } %>
+          </a>
+        </li>
+        <li>
           <a href="/patient/records" class="sidebar-link <%= activeNav === 'patient_records' ? 'is-active' : '' %>">
             <span class="sidebar-link-main">
               <%- include("../components/icon", { name: "file", size: 17 }) %>
               <span>My Records</span>
+            </span>
+          </a>
+        </li>
+        <li>
+          <a href="/patient/groups" class="sidebar-link <%= activeNav === 'patient_groups' ? 'is-active' : '' %>">
+            <span class="sidebar-link-main">
+              <%- include("../components/icon", { name: "file", size: 17 }) %>
+              <span>Record Groups</span>
             </span>
           </a>
         </li>
@@ -137,6 +157,14 @@
             <span class="sidebar-link-main">
               <%- include("../components/icon", { name: "user", size: 17 }) %>
               <span>Hospital Patients</span>
+            </span>
+          </a>
+        </li>
+        <li>
+          <a href="/doctor/requests" class="sidebar-link <%= activeNav === 'doctor_requests' ? 'is-active' : '' %>">
+            <span class="sidebar-link-main">
+              <%- include("../components/icon", { name: "shield", size: 17 }) %>
+              <span>Access Requests</span>
             </span>
           </a>
         </li>
@@ -215,6 +243,33 @@
             <span class="sidebar-link-main">
               <%- include("../components/icon", { name: "user", size: 17 }) %>
               <span>Account Profile</span>
+            </span>
+          </a>
+        </li>
+        <li>
+          <a href="/account/security" class="sidebar-link <%= activeNav === 'account_security' ? 'is-active' : '' %>">
+            <span class="sidebar-link-main">
+              <%- include("../components/icon", { name: "shield", size: 17 }) %>
+              <span>Security &amp; Sign-ins</span>
+            </span>
+          </a>
+        </li>
+        <li>
+          <a href="/account/security/2fa" class="sidebar-link <%= activeNav === 'account_security_2fa' ? 'is-active' : '' %>">
+            <span class="sidebar-link-main">
+              <%- include("../components/icon", { name: "check", size: 17 }) %>
+              <span>Two-Factor Auth</span>
+            </span>
+            <% if ((currentUser.role === "doctor" || currentUser.role === "admin") && !currentUser.totp_enabled) { %>
+            <span class="badge bg-danger ms-auto">Required</span>
+            <% } %>
+          </a>
+        </li>
+        <li>
+          <a href="/account/security/sessions" class="sidebar-link <%= activeNav === 'account_security_sessions' ? 'is-active' : '' %>">
+            <span class="sidebar-link-main">
+              <%- include("../components/icon", { name: "clock", size: 17 }) %>
+              <span>Active Sessions</span>
             </span>
           </a>
         </li>

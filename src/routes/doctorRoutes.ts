@@ -35,6 +35,16 @@ import {
   listHospitalPatientsForDoctor,
 } from "../services/staffService.js";
 import {
+  ALLOWED_DURATION_PRESETS,
+  cancelAccessRequest,
+  createAccessRequest,
+  getDoctorConsentWindowForPatient,
+  getDoctorPendingRequestForPatient,
+  listDoctorAccessRequests,
+  MAX_PURPOSE_LENGTH,
+  MIN_PURPOSE_LENGTH,
+} from "../services/accessRequestService.js";
+import {
   createCsrfToken,
   popFlashMessage,
   setFlashMessage,
@@ -218,6 +228,7 @@ doctorRouter.get("/doctor", (req, res) => {
     user: doctor,
     csrf_token: createCsrfToken(req),
     message: popFlashMessage(req),
+    error: null,
     stats,
     patients,
     records,
@@ -261,6 +272,235 @@ doctorRouter.get("/doctor/patients", (req, res) => {
 });
 
 /**
+ * Doctor's Access Requests list page (GET /doctor/requests).
+ * Shows status pills (Pending, Approved, Denied, Cancelled, Expired),
+ * only the patient's name, status, and optional patient response note,
+ * and allows cancelling a pending request.
+ */
+doctorRouter.get("/doctor/requests", (req, res) => {
+  const doctor = requireDoctor(req);
+  if (!doctor || !doctor.hospital_id) {
+    return res.redirect(303, "/login");
+  }
+
+  if (doctor.must_change_password) {
+    return res.redirect(303, "/account/change-password");
+  }
+
+  const requests = listDoctorAccessRequests(doctor.user_id);
+
+  return res.render("doctor_requests", {
+    user: doctor,
+    csrf_token: createCsrfToken(req),
+    message: popFlashMessage(req),
+    requests,
+  });
+});
+
+/**
+ * Doctor cancels their own pending access request (POST /doctor/requests/:requestId/cancel).
+ */
+doctorRouter.post("/doctor/requests/:requestId/cancel", (req, res) => {
+  const doctor = requireDoctor(req);
+  if (!doctor || !doctor.hospital_id) {
+    return res.redirect(303, "/login");
+  }
+
+  if (doctor.must_change_password) {
+    return res.redirect(303, "/account/change-password");
+  }
+
+  if (!verifyCsrfToken(req, req.body?.csrf_token)) {
+    setFlashMessage(req, "Session expired. Please try again.");
+    return res.redirect(303, "/doctor/requests");
+  }
+
+  const requestId = Number(req.params.requestId);
+  if (!Number.isInteger(requestId) || requestId <= 0) {
+    setFlashMessage(req, "Invalid access request identifier.");
+    return res.redirect(303, "/doctor/requests");
+  }
+
+  const result = cancelAccessRequest({
+    doctorUserId: doctor.user_id,
+    requestId,
+  });
+
+  if (!result.success) {
+    if (result.statusCode === 403) {
+      return res.status(403).render("forbidden", {
+        user: doctor,
+        csrf_token: createCsrfToken(req),
+        message:
+          result.error ??
+          "Access denied: you can only cancel your own access requests.",
+      });
+    }
+    setFlashMessage(req, result.error ?? "Unable to cancel access request.");
+    return res.redirect(303, "/doctor/requests");
+  }
+
+  setFlashMessage(req, "Access request cancelled.");
+  return res.redirect(303, "/doctor/requests");
+});
+
+/**
+ * Doctor Request Access form page (GET /doctor/patients/:patientId/request-access).
+ * Doctors can only request for patients registered in their own hospital;
+ * error never reveals whether a patient exists outside the doctor's hospital.
+ */
+doctorRouter.get(
+  "/doctor/patients/:patientId/request-access",
+  (req, res) => {
+    const doctor = requireDoctor(req);
+    if (!doctor || !doctor.hospital_id) {
+      return res.redirect(303, "/login");
+    }
+
+    if (doctor.must_change_password) {
+      return res.redirect(303, "/account/change-password");
+    }
+
+    const patientId = Number(req.params.patientId);
+    const inHospital =
+      Number.isInteger(patientId) &&
+      patientId > 0 &&
+      isPatientInDoctorHospital(patientId, doctor.hospital_id);
+    const patient = inHospital
+      ? store.patients.find((p) => p.patient_id === patientId)
+      : undefined;
+
+    if (!inHospital || !patient) {
+      return res.status(404).render("doctor_request_access", {
+        user: doctor,
+        csrf_token: createCsrfToken(req),
+        patient_id: null,
+        patient_name: null,
+        duration_presets: ALLOWED_DURATION_PRESETS,
+        min_purpose_length: MIN_PURPOSE_LENGTH,
+        max_purpose_length: MAX_PURPOSE_LENGTH,
+        pending_request: null,
+        consent_window: null,
+        form_permission: "view",
+        form_duration: 30,
+        form_purpose: "",
+        error: "Patient is not registered in your hospital directory.",
+      });
+    }
+
+    const now = new Date();
+    const pendingRequest = getDoctorPendingRequestForPatient(
+      doctor.user_id,
+      patientId,
+      now
+    );
+    const consentWindow = getDoctorConsentWindowForPatient(
+      doctor.user_id,
+      patientId,
+      now
+    );
+
+    return res.render("doctor_request_access", {
+      user: doctor,
+      csrf_token: createCsrfToken(req),
+      patient_id: patientId,
+      patient_name: patient.full_name,
+      duration_presets: ALLOWED_DURATION_PRESETS,
+      min_purpose_length: MIN_PURPOSE_LENGTH,
+      max_purpose_length: MAX_PURPOSE_LENGTH,
+      pending_request: pendingRequest,
+      consent_window: consentWindow,
+      form_permission: "view",
+      form_duration: 30,
+      form_purpose: "",
+      error: null,
+    });
+  }
+);
+
+/**
+ * Submit Doctor Request Access (POST /doctor/patients/:patientId/request-access).
+ */
+doctorRouter.post(
+  "/doctor/patients/:patientId/request-access",
+  (req, res) => {
+    const doctor = requireDoctor(req);
+    if (!doctor || !doctor.hospital_id) {
+      return res.redirect(303, "/login");
+    }
+
+    if (doctor.must_change_password) {
+      return res.redirect(303, "/account/change-password");
+    }
+
+    const patientId = Number(req.params.patientId);
+    const formPermission = String(req.body?.permission ?? "view").trim();
+    const formDuration = Number(req.body?.duration_days ?? 30);
+    const formPurpose = String(req.body?.purpose ?? "");
+
+    if (!verifyCsrfToken(req, req.body?.csrf_token)) {
+      setFlashMessage(req, "Session expired. Please try again.");
+      return res.redirect(
+        303,
+        Number.isInteger(patientId) && patientId > 0
+          ? `/doctor/patients/${patientId}/request-access`
+          : "/doctor/patients"
+      );
+    }
+
+    const result = createAccessRequest({
+      doctorUserId: doctor.user_id,
+      patientId,
+      requestedPermission: formPermission,
+      requestedDurationDays: formDuration,
+      purpose: formPurpose,
+    });
+
+    if (!result.success) {
+      const inHospital =
+        Number.isInteger(patientId) &&
+        patientId > 0 &&
+        isPatientInDoctorHospital(patientId, doctor.hospital_id);
+      const patient = inHospital
+        ? store.patients.find((p) => p.patient_id === patientId)
+        : undefined;
+
+      const now = new Date();
+      const pendingRequest =
+        inHospital && patient
+          ? getDoctorPendingRequestForPatient(doctor.user_id, patientId, now)
+          : null;
+      const consentWindow =
+        inHospital && patient
+          ? getDoctorConsentWindowForPatient(doctor.user_id, patientId, now)
+          : null;
+
+      return res.status(result.statusCode).render("doctor_request_access", {
+        user: doctor,
+        csrf_token: createCsrfToken(req),
+        patient_id: inHospital && patient ? patientId : null,
+        patient_name: inHospital && patient ? patient.full_name : null,
+        duration_presets: ALLOWED_DURATION_PRESETS,
+        min_purpose_length: MIN_PURPOSE_LENGTH,
+        max_purpose_length: MAX_PURPOSE_LENGTH,
+        pending_request: pendingRequest,
+        consent_window: consentWindow,
+        form_permission: formPermission,
+        form_duration: formDuration,
+        form_purpose: formPurpose,
+        error: result.error ?? "Unable to submit access request.",
+      });
+    }
+
+    setFlashMessage(
+      req,
+      `Access request submitted on ${result.request!.createdAt.slice(0, 10)}. Waiting for the patient to review and approve.`
+    );
+    return res.redirect(303, `/doctor/patients/${patientId}`);
+  }
+);
+
+/**
  * Patient overview + consent-gated BM25 search + authorized open-flag count.
  */
 doctorRouter.get("/doctor/patients/:patientId", (req, res) => {
@@ -278,9 +518,12 @@ doctorRouter.get("/doctor/patients/:patientId", (req, res) => {
     return res.status(404).render("doctor_patient_overview", {
       user: doctor,
       csrf_token: createCsrfToken(req),
+      message: popFlashMessage(req),
       patient_id: null,
       patient_name: null,
       can_upload_record: false,
+      pending_request: null,
+      consent_window: null,
       authorized_records: [],
       open_flags_count: 0,
       search_query: "",
@@ -321,14 +564,34 @@ doctorRouter.get("/doctor/patients/:patientId", (req, res) => {
     patientId,
     doctor.hospital_id
   );
+  const now = new Date();
+  const pendingRequest = canUploadRecord
+    ? getDoctorPendingRequestForPatient(doctor.user_id, patientId, now)
+    : null;
+  const consentWindow = getDoctorConsentWindowForPatient(
+    doctor.user_id,
+    patientId,
+    now
+  );
+
+  const hospitalPatient = canUploadRecord
+    ? store.patients.find((p) => p.patient_id === patientId)
+    : undefined;
 
   return res.render("doctor_patient_overview", {
     user: doctor,
     csrf_token: createCsrfToken(req),
+    message: popFlashMessage(req),
     patient_id: patientId,
     patient_name:
-      authorizedRecords.length > 0 ? authorizedRecords[0].patient_name : null,
+      authorizedRecords.length > 0
+        ? authorizedRecords[0].patient_name
+        : hospitalPatient
+          ? hospitalPatient.full_name
+          : null,
     can_upload_record: canUploadRecord,
+    pending_request: pendingRequest,
+    consent_window: consentWindow,
     authorized_records: authorizedRecords,
     open_flags_count: openFlagsCount,
     search_query: searchQuery,

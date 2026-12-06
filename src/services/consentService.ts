@@ -97,6 +97,7 @@ export function grantRecordConsent(params: {
   permission?: ConsentPermission;
   validFrom?: string | null;
   validUntil?: string | null;
+  groupGrantId?: number | null;
 }): { success: true; consent_id: number; message: string } {
   const permission = params.permission ?? "view";
   if (!VALID_PERMISSIONS.includes(permission)) {
@@ -205,6 +206,9 @@ export function grantRecordConsent(params: {
     existingConsent.valid_from = start.toISOString();
     existingConsent.valid_until = expiry ? expiry.toISOString() : null;
     existingConsent.revoked_at = null;
+    if (params.groupGrantId !== undefined) {
+      existingConsent.groupGrantId = params.groupGrantId;
+    }
 
     writeAuditLog({
       actorUserId: params.patientUserId,
@@ -239,6 +243,7 @@ export function grantRecordConsent(params: {
     valid_from: start.toISOString(),
     valid_until: expiry ? expiry.toISOString() : null,
     revoked_at: null,
+    groupGrantId: params.groupGrantId ?? null,
   });
 
   writeAuditLog({

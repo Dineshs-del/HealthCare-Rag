@@ -94,9 +94,19 @@
                                       const pillStatus = pillMap[pt.consent_status] || "soon";
                                     %>
                                     <%- include("components/status_pill", { status: pillStatus, label: pt.consent_status }) %>
+                                    <% if (pt.has_pending_request && pt.consent_status !== "Active" && pt.consent_status !== "Scheduled") { %>
+                                    <div class="mt-1">
+                                        <%- include("components/status_pill", { status: "pending", label: "Request Pending" }) %>
+                                    </div>
+                                    <% } %>
                                 </td>
                                 <td class="text-end">
                                     <div class="d-flex flex-wrap justify-content-end gap-2">
+                                        <% if (pt.consent_status !== "Active" && pt.consent_status !== "Scheduled") { %>
+                                        <a href="/doctor/patients/<%= pt.patient_id %>/request-access" class="btn btn-sm btn-outline-primary">
+                                            Request access
+                                        </a>
+                                        <% } %>
                                         <a href="/doctor/patients/<%= pt.patient_id %>" class="btn btn-sm btn-secondary">
                                             Open Workspace
                                         </a>

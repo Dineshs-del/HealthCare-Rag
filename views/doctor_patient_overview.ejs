@@ -59,6 +59,12 @@
         </p>
     </div>
     <div class="page-header-actions">
+        <% if (patient_id && typeof can_upload_record !== "undefined" && can_upload_record && (!consent_window || !consent_window.hasActiveOrScheduled) && !pending_request) { %>
+        <a href="/doctor/patients/<%= patient_id %>/request-access" class="btn btn-primary">
+            <%- include("components/icon", { name: "shield", size: 16 }) %>
+            <span>Request access</span>
+        </a>
+        <% } %>
         <% if (patient_id && typeof can_upload_record !== "undefined" && can_upload_record) { %>
         <a href="/staff/patients/<%= patient_id %>/records/new" class="btn btn-secondary">
             <%- include("components/icon", { name: "plus", size: 16 }) %>
@@ -83,6 +89,13 @@
     </div>
 </header>
 
+<% if (typeof message !== "undefined" && message) { %>
+<div class="alert alert-info mb-4" role="status">
+    <div class="alert-body"><%= message %></div>
+    <button type="button" class="btn btn-sm btn-ghost" data-alert-dismiss aria-label="Dismiss">&times;</button>
+</div>
+<% } %>
+
 <div class="alert alert-warning mb-4" role="status">
     <div class="alert-body">
         <strong>Clinical verification notice:</strong>
@@ -94,15 +107,58 @@
 <div class="alert alert-danger" role="alert">
     <div class="alert-body"><%= error %></div>
 </div>
+<% } else if (authorized_records.length === 0 && typeof pending_request !== "undefined" && pending_request) { %>
+<section class="card-surface mb-4" role="status">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-3">
+        <div>
+            <div class="mb-2">
+                <%- include("components/status_pill", { status: "pending", label: "Pending Patient Approval" }) %>
+            </div>
+            <h2 class="h4 mb-1">Access requested on <%= pending_request.createdAt.slice(0, 10) %>. Waiting for the patient.</h2>
+            <p class="text-muted small mb-0">
+                No record data or counts are available until the patient reviews and approves your request.
+            </p>
+        </div>
+        <div class="d-flex gap-2">
+            <a href="/doctor/requests" class="btn btn-sm btn-secondary">View My Requests</a>
+        </div>
+    </div>
+</section>
 <% } else if (authorized_records.length === 0) { %>
 <%- include("components/empty_state", {
     title: "No Authorised Records Available",
     description: "Patient consent is required before you can view or search clinical records for this patient. No records are currently authorised for your account (this page never discloses whether unconsented records exist).",
     icon: "shield",
-    cta_href: (patient_id && typeof can_upload_record !== "undefined" && can_upload_record) ? ("/staff/patients/" + patient_id + "/records/new") : "/doctor/patients",
-    cta_label: (patient_id && typeof can_upload_record !== "undefined" && can_upload_record) ? "Upload Clinical Record for This Patient" : "Back to Hospital Patients"
+    cta_href: (patient_id && typeof can_upload_record !== "undefined" && can_upload_record) ? ("/doctor/patients/" + patient_id + "/request-access") : "/doctor/patients",
+    cta_label: (patient_id && typeof can_upload_record !== "undefined" && can_upload_record) ? "Request access" : "Back to Hospital Patients"
 }) %>
 <% } else { %>
+<% if (typeof consent_window !== "undefined" && consent_window && consent_window.hasActive) { %>
+<section class="card-surface mb-4" style="border-left: 4px solid var(--brand-primary);">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+        <div>
+            <div class="small text-muted fw-semibold text-uppercase">Approved Patient Consent Window</div>
+            <div class="mt-1">
+                <strong>Permission:</strong>
+                <% if (consent_window.highestActivePermission === "view_and_analyze") { %>
+                    <%- include("components/status_pill", { status: "view_and_analyze", label: "View & Analyze (AI Analysis Enabled)" }) %>
+                <% } else { %>
+                    <%- include("components/status_pill", { status: "active", label: "View Only (Read Records)" }) %>
+                <% } %>
+                <span class="ms-2 small text-muted">
+                    Valid from <code><%= consent_window.earliestValidFrom || "—" %></code>
+                    until <code><%= consent_window.latestValidUntil || "—" %></code>
+                </span>
+            </div>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+            <a href="/doctor/patients/<%= patient_id %>/timeline" class="btn btn-sm btn-secondary">Timeline</a>
+            <a href="/doctor/patients/<%= patient_id %>/flags" class="btn btn-sm btn-outline-danger">Flags (<%= open_flags_count %>)</a>
+            <a href="/doctor/patients/<%= patient_id %>/ai" class="btn btn-sm btn-outline-success">AI Summary</a>
+        </div>
+    </div>
+</section>
+<% } %>
 <section class="dashboard-card mb-4">
     <h2 class="h4 mb-3">Search Authorised Records (BM25 Retrieval)</h2>
     <form method="get" action="/doctor/patients/<%= patient_id %>" class="row align-items-center">

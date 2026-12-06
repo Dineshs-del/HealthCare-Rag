@@ -63,7 +63,12 @@
                         <%- include("components/status_pill", { status: "denied", label: "Denied" }) %>
                         <% } %>
                     </td>
-                    <td class="small"><%= entry.reason %></td>
+                    <td class="small">
+                        <% if (entry.plain_english) { %>
+                        <div class="fw-semibold mb-1"><%= entry.plain_english %></div>
+                        <% } %>
+                        <div class="text-muted"><%= entry.reason %></div>
+                    </td>
                     <td><code><%= entry.accessed_at %></code></td>
                 </tr>
                 <% } %>

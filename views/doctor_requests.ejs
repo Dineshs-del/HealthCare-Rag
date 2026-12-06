@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>My Access Requests | Healthcare RAG Platform</title>
+    <link rel="stylesheet" href="/static/css/app.css">
+</head>
+<body>
+<%- include("partials/navbar", {
+    user,
+    csrf_token,
+    active_nav: "doctor_requests"
+}) %>
+
+<nav class="breadcrumb-bar" aria-label="Breadcrumb">
+    <ol class="breadcrumb-list">
+        <li class="breadcrumb-item"><a href="/doctor">Doctor Dashboard</a></li>
+        <li class="breadcrumb-item" aria-current="page">Access Requests</li>
+    </ol>
+</nav>
+
+<header class="page-header">
+    <div>
+        <div class="page-header-kicker">Doctor Workspace &middot; <%= user.hospital_name %></div>
+        <h1 class="page-header-title">My Access Requests</h1>
+        <p class="page-header-subtitle">
+            Track the status of access requests you have sent to patients in your hospital. You can cancel any pending request.
+        </p>
+    </div>
+    <div class="page-header-actions">
+        <a href="/doctor/patients" class="btn btn-primary">Hospital Patients</a>
+    </div>
+</header>
+
+<% if (message) { %>
+<div class="alert alert-info mb-4" role="status">
+    <div class="alert-body"><%= message %></div>
+    <button type="button" class="btn btn-sm btn-ghost" data-alert-dismiss aria-label="Dismiss">&times;</button>
+</div>
+<% } %>
+
+<% if (requests.length === 0) { %>
+<%- include("components/empty_state", {
+    title: "No Access Requests Sent Yet",
+    description: "When you need to review records for a patient in your hospital for whom you have no active or scheduled consent, click 'Request access' on the Hospital Patients page.",
+    icon: "shield",
+    cta_href: "/doctor/patients",
+    cta_label: "Open Hospital Patients"
+}) %>
+<% } else { %>
+<section class="card-surface">
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+            <thead>
+                <tr>
+                    <th>Patient Name</th>
+                    <th>Requested Permission &amp; Duration</th>
+                    <th>Requested On (UTC)</th>
+                    <th>Status</th>
+                    <th>Patient Response Note</th>
+                    <th class="text-end">Action</th>
+                </tr>
+            </thead>
+            <tbody>
+                <% requests.forEach(function(reqItem) { %>
+                <tr>
+                    <td>
+                        <a href="/doctor/patients/<%= reqItem.patient_id %>" class="fw-semibold text-decoration-none">
+                            <%= reqItem.patient_name %>
+                        </a>
+                    </td>
+                    <td>
+                        <div class="small fw-semibold"><%= reqItem.requested_permission_label %></div>
+                        <div class="small text-muted"><%= reqItem.requested_duration_days %> days requested</div>
+                    </td>
+                    <td class="small tabular-nums">
+                        <div><code><%= reqItem.created_at %></code></div>
+                        <% if (reqItem.status === "pending") { %>
+                        <div class="text-muted">Expires: <code><%= reqItem.expires_at %></code></div>
+                        <% } else if (reqItem.responded_at) { %>
+                        <div class="text-muted">Updated: <code><%= reqItem.responded_at %></code></div>
+                        <% } %>
+                    </td>
+                    <td>
+                        <%- include("components/status_pill", { status: reqItem.status, label: reqItem.status_label }) %>
+                    </td>
+                    <td class="small">
+                        <% if (reqItem.response_note) { %>
+                            <span><%= reqItem.response_note %></span>
+                        <% } else { %>
+                            <span class="text-muted">—</span>
+                        <% } %>
+                    </td>
+                    <td class="text-end">
+                        <% if (reqItem.can_cancel) { %>
+                        <form method="post" action="/doctor/requests/<%= reqItem.id %>/cancel" class="d-inline">
+                            <input type="hidden" name="csrf_token" value="<%= csrf_token %>">
+                            <button type="submit" class="btn btn-sm btn-outline-danger" data-loading-text="Cancelling...">
+                                Cancel Request
+                            </button>
+                        </form>
+                        <% } else if (reqItem.status === "approved") { %>
+                        <a href="/doctor/patients/<%= reqItem.patient_id %>" class="btn btn-sm btn-primary">
+                            Open Patient
+                        </a>
+                        <% } else { %>
+                        <span class="text-muted small">—</span>
+                        <% } %>
+                    </td>
+                </tr>
+                <% }); %>
+            </tbody>
+        </table>
+    </div>
+</section>
+<% } %>
+
+<%- include("partials/footer") %>
+</body>
+</html>

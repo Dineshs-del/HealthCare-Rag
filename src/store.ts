@@ -25,6 +25,61 @@ export type DemographicField = "dob" | "sex" | "blood_group";
 export type DiagnosisPolarity = "present" | "absent";
 export type FlagReviewStatus = "acknowledged" | "verified_ok" | "dismissed";
 export type AiFeedbackReason = "citation_wrong" | "not_helpful";
+export type AccessRequestStatus =
+  | "pending"
+  | "approved"
+  | "denied"
+  | "cancelled"
+  | "expired";
+
+export type GroupGrantDerivedStatus =
+  | "Active"
+  | "Scheduled"
+  | "Expired"
+  | "Revoked"
+  | "Partially revoked";
+
+export interface RecordGroup {
+  id: number;
+  patientId: number;
+  name: string;
+  description: string | null;
+  recordIds: number[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface GroupGrant {
+  id: number;
+  patientId: number;
+  doctorId: number;
+  groupId: number | null;
+  selectionLabel: string;
+  recordIdsSnapshot: number[];
+  permission: ConsentPermission;
+  validFrom: string;
+  validUntil: string;
+  consentIds: number[];
+  createdAt: string;
+  revokedAt: string | null;
+}
+
+export interface AccessRequest {
+  id: number;
+  doctorId: number;
+  patientId: number;
+  hospitalId: number;
+  requestedPermission: ConsentPermission;
+  requestedDurationDays: number;
+  purpose: string;
+  status: AccessRequestStatus;
+  createdAt: string;
+  expiresAt: string;
+  respondedAt: string | null;
+  responseNote: string | null;
+  resultingConsentIds: number[];
+  expiredLogged?: boolean;
+}
 
 export interface Hospital {
   hospital_id: number;
@@ -44,7 +99,44 @@ export interface User {
   specialty: string | null;
   is_active: number;
   must_change_password?: boolean;
+  totpSecretEncrypted?: string | null;
+  totpPendingSecretEncrypted?: string | null;
+  totpEnabled?: boolean;
+  totpEnrolledAt?: string | null;
+  recoveryCodeHashes?: string[];
+  lastTotpStep?: number | null;
+  passwordHistoryHashes?: string[];
   created_at: string;
+}
+
+export interface UserSessionRecord {
+  session_id: string;
+  public_id: string;
+  user_id: number;
+  role: UserRole;
+  created_at: string;
+  created_at_ms: number;
+  last_seen_at: string;
+  last_seen_at_ms: number;
+  idle_expires_at_ms: number;
+  absolute_expires_at_ms: number;
+  coarse_device: string;
+  ip_prefix: string;
+  step_up_verified_at_ms: number | null;
+  revoked: boolean;
+  revoked_at: string | null;
+  revoked_reason: string | null;
+}
+
+export interface LoginEventRecord {
+  id: number;
+  user_id: number;
+  patient_id: number | null;
+  outcome: "success" | "failed" | "locked";
+  is_new_device: boolean;
+  coarse_device: string;
+  ip_prefix: string;
+  occurred_at: string;
 }
 
 export interface Patient {
@@ -207,6 +299,7 @@ export interface PatientConsent {
   valid_from: string;
   valid_until: string | null;
   revoked_at: string | null;
+  groupGrantId?: number | null;
 }
 
 export interface AuditLog {
@@ -238,12 +331,18 @@ export interface NextIds {
   flagReview: number;
   aiFeedback: number;
   consent: number;
+  recordGroup: number;
+  groupGrant: number;
+  accessRequest: number;
+  loginEvent: number;
   audit: number;
 }
 
 export interface DataStore {
   hospitals: Hospital[];
   users: User[];
+  userSessions: UserSessionRecord[];
+  loginEvents: LoginEventRecord[];
   patients: Patient[];
   patientHospitals: PatientHospital[];
   patientUserLinks: PatientUserLink[];
@@ -256,6 +355,9 @@ export interface DataStore {
   flagReviews: FlagReviewDecision[];
   aiFeedback: AiStatementFeedback[];
   patientConsents: PatientConsent[];
+  recordGroups: RecordGroup[];
+  groupGrants: GroupGrant[];
+  accessRequests: AccessRequest[];
   auditLogs: AuditLog[];
   nextIds: NextIds;
   initialized: boolean;
@@ -278,6 +380,8 @@ export interface StoreLoadState {
 const rawStore: DataStore = {
   hospitals: [],
   users: [],
+  userSessions: [],
+  loginEvents: [],
   patients: [],
   patientHospitals: [],
   patientUserLinks: [],
@@ -290,6 +394,9 @@ const rawStore: DataStore = {
   flagReviews: [],
   aiFeedback: [],
   patientConsents: [],
+  recordGroups: [],
+  groupGrants: [],
+  accessRequests: [],
   auditLogs: [],
   nextIds: {
     hospital: 1,
@@ -304,6 +411,10 @@ const rawStore: DataStore = {
     flagReview: 1,
     aiFeedback: 1,
     consent: 1,
+    recordGroup: 1,
+    groupGrant: 1,
+    accessRequest: 1,
+    loginEvent: 1,
     audit: 1,
   },
   initialized: false,
@@ -364,6 +475,10 @@ function defaultNextIds(): NextIds {
     flagReview: 1,
     aiFeedback: 1,
     consent: 1,
+    recordGroup: 1,
+    groupGrant: 1,
+    accessRequest: 1,
+    loginEvent: 1,
     audit: 1,
   };
 }
@@ -371,6 +486,8 @@ function defaultNextIds(): NextIds {
 function clearRawStoreInPlace(): void {
   rawStore.hospitals = [];
   rawStore.users = [];
+  rawStore.userSessions = [];
+  rawStore.loginEvents = [];
   rawStore.patients = [];
   rawStore.patientHospitals = [];
   rawStore.patientUserLinks = [];
@@ -383,6 +500,9 @@ function clearRawStoreInPlace(): void {
   rawStore.flagReviews = [];
   rawStore.aiFeedback = [];
   rawStore.patientConsents = [];
+  rawStore.recordGroups = [];
+  rawStore.groupGrants = [];
+  rawStore.accessRequests = [];
   rawStore.auditLogs = [];
   rawStore.nextIds = defaultNextIds();
   rawStore.initialized = true;
@@ -393,6 +513,8 @@ export function initializeStore(): void {
   try {
     if (!Array.isArray(rawStore.hospitals)) rawStore.hospitals = [];
     if (!Array.isArray(rawStore.users)) rawStore.users = [];
+    if (!Array.isArray(rawStore.userSessions)) rawStore.userSessions = [];
+    if (!Array.isArray(rawStore.loginEvents)) rawStore.loginEvents = [];
     if (!Array.isArray(rawStore.patients)) rawStore.patients = [];
     if (!Array.isArray(rawStore.patientHospitals)) rawStore.patientHospitals = [];
     if (!Array.isArray(rawStore.patientUserLinks)) rawStore.patientUserLinks = [];
@@ -405,6 +527,9 @@ export function initializeStore(): void {
     if (!Array.isArray(rawStore.flagReviews)) rawStore.flagReviews = [];
     if (!Array.isArray(rawStore.aiFeedback)) rawStore.aiFeedback = [];
     if (!Array.isArray(rawStore.patientConsents)) rawStore.patientConsents = [];
+    if (!Array.isArray(rawStore.recordGroups)) rawStore.recordGroups = [];
+    if (!Array.isArray(rawStore.groupGrants)) rawStore.groupGrants = [];
+    if (!Array.isArray(rawStore.accessRequests)) rawStore.accessRequests = [];
     if (!Array.isArray(rawStore.auditLogs)) rawStore.auditLogs = [];
     const defIds = defaultNextIds();
     rawStore.nextIds = {
@@ -441,6 +566,8 @@ const REQUIRED_ARRAY_KEYS: (keyof Omit<DataStore, "nextIds" | "initialized">)[] 
   [
     "hospitals",
     "users",
+    "userSessions",
+    "loginEvents",
     "patients",
     "patientHospitals",
     "patientUserLinks",
@@ -453,6 +580,9 @@ const REQUIRED_ARRAY_KEYS: (keyof Omit<DataStore, "nextIds" | "initialized">)[] 
     "flagReviews",
     "aiFeedback",
     "patientConsents",
+    "recordGroups",
+    "groupGrants",
+    "accessRequests",
     "auditLogs",
   ];
 
@@ -503,6 +633,8 @@ export function saveStoreSync(filePath: string = configuredStorePath): void {
   const snapshot: DataStore = {
     hospitals: rawStore.hospitals,
     users: rawStore.users,
+    userSessions: rawStore.userSessions,
+    loginEvents: rawStore.loginEvents,
     patients: rawStore.patients,
     patientHospitals: rawStore.patientHospitals,
     patientUserLinks: rawStore.patientUserLinks,
@@ -515,6 +647,9 @@ export function saveStoreSync(filePath: string = configuredStorePath): void {
     flagReviews: rawStore.flagReviews,
     aiFeedback: rawStore.aiFeedback,
     patientConsents: rawStore.patientConsents,
+    recordGroups: rawStore.recordGroups,
+    groupGrants: rawStore.groupGrants,
+    accessRequests: rawStore.accessRequests,
     auditLogs: rawStore.auditLogs,
     nextIds: { ...rawStore.nextIds },
     initialized: true,
@@ -610,6 +745,12 @@ export function loadStoreFromDisk(
     const valid = parsed as Partial<DataStore>;
     rawStore.hospitals = Array.isArray(valid.hospitals) ? valid.hospitals : [];
     rawStore.users = Array.isArray(valid.users) ? valid.users : [];
+    rawStore.userSessions = Array.isArray(valid.userSessions)
+      ? valid.userSessions
+      : [];
+    rawStore.loginEvents = Array.isArray(valid.loginEvents)
+      ? valid.loginEvents
+      : [];
     rawStore.patients = Array.isArray(valid.patients) ? valid.patients : [];
     rawStore.patientHospitals = Array.isArray(valid.patientHospitals)
       ? valid.patientHospitals
@@ -639,6 +780,15 @@ export function loadStoreFromDisk(
       : [];
     rawStore.patientConsents = Array.isArray(valid.patientConsents)
       ? valid.patientConsents
+      : [];
+    rawStore.recordGroups = Array.isArray(valid.recordGroups)
+      ? valid.recordGroups
+      : [];
+    rawStore.groupGrants = Array.isArray(valid.groupGrants)
+      ? valid.groupGrants
+      : [];
+    rawStore.accessRequests = Array.isArray(valid.accessRequests)
+      ? valid.accessRequests
       : [];
     rawStore.auditLogs = Array.isArray(valid.auditLogs) ? valid.auditLogs : [];
     rawStore.nextIds = {

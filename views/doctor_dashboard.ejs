@@ -99,6 +99,11 @@
                     </td>
                     <td>
                         <div class="d-flex flex-wrap gap-2">
+                            <% if (patient.consent_status !== "Active" && patient.consent_status !== "Scheduled") { %>
+                            <a href="/doctor/patients/<%= patient.patient_id %>/request-access" class="btn btn-sm btn-outline-primary">
+                                Request access
+                            </a>
+                            <% } %>
                             <a href="/doctor/patients/<%= patient.patient_id %>" class="btn btn-sm btn-primary">
                                 Overview &amp; Search
                             </a>

@@ -145,10 +145,35 @@
       });
     });
 
-    // 6. Grant Consent stepper live review summary (/patient/consents/new)
+    // 6. Grant Consent 4-step wizard + Bulk/Group selection (/patient/consents/new)
     var consentForm = document.getElementById("grantConsentForm");
     if (consentForm) {
+      var groupsData = [];
+      try {
+        groupsData = JSON.parse(
+          consentForm.getAttribute("data-groups") || "[]"
+        );
+      } catch (_e) {
+        groupsData = [];
+      }
+
       var recordSelect = document.getElementById("record_id");
+      var groupSelect = document.getElementById("group_id");
+      var filterType = document.getElementById("filter_record_type");
+      var filterHospital = document.getElementById("filter_hospital_id");
+      var filterDateFrom = document.getElementById("filter_date_from");
+      var filterDateTo = document.getElementById("filter_date_to");
+      var confirmAllBox = document.getElementById("confirm_all_records");
+
+      var panelSingle = document.getElementById("modePanelSingle");
+      var panelGroup = document.getElementById("modePanelGroup");
+      var panelFilter = document.getElementById("modePanelFilter");
+      var panelAll = document.getElementById("modePanelAll");
+
+      var matchedCountEl = document.getElementById("matchedRecordsCount");
+      var selectAllBtn = document.getElementById("selectAllWizardRecordsBtn");
+      var clearAllBtn = document.getElementById("clearAllWizardRecordsBtn");
+
       var doctorSelect = document.getElementById("doctor_user_id");
       var validFromInput = document.getElementById("valid_from");
       var validUntilInput = document.getElementById("valid_until");
@@ -156,13 +181,167 @@
       var summaryDoctor = document.getElementById("summaryDoctorText");
       var summaryPermission = document.getElementById("summaryPermissionText");
       var summaryWindow = document.getElementById("summaryWindowText");
+      var summaryRecordsBody = document.getElementById(
+        "summarySelectedRecordsBody"
+      );
 
-      var updateConsentSummary = function () {
-        if (recordSelect && summaryRecord) {
-          var rOpt = recordSelect.options[recordSelect.selectedIndex];
-          summaryRecord.textContent =
-            rOpt && rOpt.value ? rOpt.text : "Not selected yet";
+      var recordRows = Array.prototype.slice.call(
+        consentForm.querySelectorAll("[data-wizard-record-row]")
+      );
+
+      function getCurrentMode() {
+        var checked = consentForm.querySelector(
+          'input[name="selection_mode"]:checked'
+        );
+        return checked ? checked.value : "single";
+      }
+
+      function updateModeVisibility() {
+        var mode = getCurrentMode();
+        if (panelSingle)
+          panelSingle.classList.toggle("d-none", mode !== "single");
+        if (panelGroup) panelGroup.classList.toggle("d-none", mode !== "group");
+        if (panelFilter)
+          panelFilter.classList.toggle("d-none", mode !== "filter");
+        if (panelAll) panelAll.classList.toggle("d-none", mode !== "all");
+        if (confirmAllBox) {
+          confirmAllBox.required = mode === "all";
+          if (mode !== "all") {
+            confirmAllBox.checked = false;
+          }
         }
+      }
+
+      function applyModeToCheckboxes() {
+        var mode = getCurrentMode();
+        if (mode === "single" && recordSelect) {
+          var singleId = recordSelect.value;
+          recordRows.forEach(function (row) {
+            var cb = row.querySelector("[data-wizard-record-checkbox]");
+            if (cb) cb.checked = row.getAttribute("data-record-id") === singleId;
+          });
+        } else if (mode === "group") {
+          var selectedGroupId = groupSelect ? Number(groupSelect.value) : 0;
+          var grp = null;
+          for (var i = 0; i < groupsData.length; i++) {
+            if (Number(groupsData[i].id) === selectedGroupId) {
+              grp = groupsData[i];
+              break;
+            }
+          }
+          var memberSet = new Set(
+            grp && Array.isArray(grp.record_ids)
+              ? grp.record_ids.map(String)
+              : []
+          );
+          recordRows.forEach(function (row) {
+            var cb = row.querySelector("[data-wizard-record-checkbox]");
+            if (cb)
+              cb.checked = memberSet.has(row.getAttribute("data-record-id"));
+          });
+        } else if (mode === "filter") {
+          var wantType = filterType ? filterType.value : "all";
+          var wantHosp = filterHospital ? filterHospital.value : "";
+          var fromDate = filterDateFrom ? filterDateFrom.value : "";
+          var toDate = filterDateTo ? filterDateTo.value : "";
+          recordRows.forEach(function (row) {
+            var rType = row.getAttribute("data-record-type") || "";
+            var rHosp = row.getAttribute("data-hospital-id") || "";
+            var rDate = row.getAttribute("data-record-date") || "";
+            var matches = true;
+            if (wantType && wantType !== "all" && rType !== wantType)
+              matches = false;
+            if (wantHosp && rHosp !== wantHosp) matches = false;
+            if (fromDate && (!rDate || rDate < fromDate)) matches = false;
+            if (toDate && (!rDate || rDate > toDate)) matches = false;
+            var cb = row.querySelector("[data-wizard-record-checkbox]");
+            if (cb) cb.checked = matches;
+          });
+        } else if (mode === "all") {
+          recordRows.forEach(function (row) {
+            var cb = row.querySelector("[data-wizard-record-checkbox]");
+            if (cb) cb.checked = true;
+          });
+        }
+      }
+
+      function syncWizardSummary() {
+        var selectedRows = recordRows.filter(function (row) {
+          var cb = row.querySelector("[data-wizard-record-checkbox]");
+          return Boolean(cb && cb.checked);
+        });
+
+        if (matchedCountEl) {
+          matchedCountEl.textContent = String(selectedRows.length);
+        }
+
+        if (summaryRecord) {
+          var mode = getCurrentMode();
+          if (selectedRows.length === 0) {
+            summaryRecord.textContent = "0 records selected";
+          } else if (selectedRows.length === 1) {
+            summaryRecord.textContent =
+              selectedRows[0].getAttribute("data-record-title") ||
+              "1 record selected";
+          } else if (mode === "group" && groupSelect) {
+            var gOpt = groupSelect.options[groupSelect.selectedIndex];
+            summaryRecord.textContent =
+              selectedRows.length +
+              " records (" +
+              (gOpt ? gOpt.text : "Group") +
+              ")";
+          } else {
+            summaryRecord.textContent =
+              selectedRows.length + " records selected";
+          }
+        }
+
+        if (summaryRecordsBody) {
+          while (summaryRecordsBody.firstChild) {
+            summaryRecordsBody.removeChild(summaryRecordsBody.firstChild);
+          }
+          if (selectedRows.length === 0) {
+            var emptyTr = document.createElement("tr");
+            var emptyTd = document.createElement("td");
+            emptyTd.colSpan = 4;
+            emptyTd.className = "small text-muted";
+            emptyTd.textContent =
+              "No records selected yet. Tick at least one record in Step 2.";
+            emptyTr.appendChild(emptyTd);
+            summaryRecordsBody.appendChild(emptyTr);
+          } else {
+            selectedRows.forEach(function (row) {
+              var tr = document.createElement("tr");
+              var tdTitle = document.createElement("td");
+              tdTitle.className = "fw-semibold small";
+              tdTitle.textContent =
+                row.getAttribute("data-record-title") || "";
+
+              var tdDate = document.createElement("td");
+              tdDate.className = "small";
+              var codeEl = document.createElement("code");
+              codeEl.textContent =
+                row.getAttribute("data-record-date") || "—";
+              tdDate.appendChild(codeEl);
+
+              var tdType = document.createElement("td");
+              tdType.className = "small";
+              tdType.textContent = row.getAttribute("data-record-type") || "";
+
+              var tdHosp = document.createElement("td");
+              tdHosp.className = "small";
+              tdHosp.textContent =
+                row.getAttribute("data-hospital-name") || "";
+
+              tr.appendChild(tdTitle);
+              tr.appendChild(tdDate);
+              tr.appendChild(tdType);
+              tr.appendChild(tdHosp);
+              summaryRecordsBody.appendChild(tr);
+            });
+          }
+        }
+
         if (doctorSelect && summaryDoctor) {
           var dOpt = doctorSelect.options[doctorSelect.selectedIndex];
           summaryDoctor.textContent =
@@ -184,11 +363,188 @@
             (validUntilInput.value || "—") +
             " UTC";
         }
-      };
+      }
 
-      consentForm.addEventListener("change", updateConsentSummary);
-      consentForm.addEventListener("input", updateConsentSummary);
-      updateConsentSummary();
+      consentForm
+        .querySelectorAll('input[name="selection_mode"]')
+        .forEach(function (radio) {
+          radio.addEventListener("change", function () {
+            updateModeVisibility();
+            applyModeToCheckboxes();
+            syncWizardSummary();
+          });
+        });
+
+      [
+        recordSelect,
+        groupSelect,
+        filterType,
+        filterHospital,
+        filterDateFrom,
+        filterDateTo,
+      ].forEach(function (el) {
+        if (!el) return;
+        el.addEventListener("change", function () {
+          applyModeToCheckboxes();
+          syncWizardSummary();
+        });
+      });
+
+      if (selectAllBtn) {
+        selectAllBtn.addEventListener("click", function () {
+          recordRows.forEach(function (row) {
+            var cb = row.querySelector("[data-wizard-record-checkbox]");
+            if (cb) cb.checked = true;
+          });
+          syncWizardSummary();
+        });
+      }
+
+      if (clearAllBtn) {
+        clearAllBtn.addEventListener("click", function () {
+          recordRows.forEach(function (row) {
+            var cb = row.querySelector("[data-wizard-record-checkbox]");
+            if (cb) cb.checked = false;
+          });
+          syncWizardSummary();
+        });
+      }
+
+      consentForm.addEventListener("change", syncWizardSummary);
+      consentForm.addEventListener("input", syncWizardSummary);
+
+      updateModeVisibility();
+      if (getCurrentMode() !== "single") {
+        applyModeToCheckboxes();
+      }
+      syncWizardSummary();
+    }
+
+    // 6b. Patient Access Request Review quick Group/Filter selection (/patient/requests/:id/review)
+    var reqApproveForm = document.getElementById("requestApproveForm");
+    if (reqApproveForm) {
+      var reqGroupsData = [];
+      try {
+        reqGroupsData = JSON.parse(
+          reqApproveForm.getAttribute("data-groups") || "[]"
+        );
+      } catch (_e) {
+        reqGroupsData = [];
+      }
+      var reqPanelGroup = document.getElementById("reqModePanelGroup");
+      var reqPanelFilter = document.getElementById("reqModePanelFilter");
+      var reqGroupSelect = document.getElementById("req_group_id");
+      var applyReqGroupBtn = document.getElementById("applyReqGroupBtn");
+      var reqFilterType = document.getElementById("req_filter_record_type");
+      var reqFilterHospital = document.getElementById("req_filter_hospital_id");
+      var reqFilterFrom = document.getElementById("req_filter_date_from");
+      var reqFilterTo = document.getElementById("req_filter_date_to");
+      var applyReqFilterBtn = document.getElementById("applyReqFilterBtn");
+      var reqValidUntil = document.getElementById("valid_until");
+
+      var reqSumCount = document.getElementById("reqSummaryCount");
+      var reqSumPerm = document.getElementById("reqSummaryPermission");
+      var reqSumUntil = document.getElementById("reqSummaryUntil");
+
+      var reqRows = Array.prototype.slice.call(
+        reqApproveForm.querySelectorAll("[data-req-record-row]")
+      );
+
+      function updateReqSummary() {
+        var checkedCount = reqRows.filter(function (row) {
+          var cb = row.querySelector("[data-req-record-checkbox]");
+          return Boolean(cb && cb.checked);
+        }).length;
+        if (reqSumCount) {
+          reqSumCount.textContent =
+            checkedCount +
+            " record" +
+            (checkedCount === 1 ? "" : "s") +
+            " selected";
+        }
+        if (reqSumPerm) {
+          var pRadio = reqApproveForm.querySelector(
+            'input[name="permission"]:checked'
+          );
+          reqSumPerm.textContent =
+            pRadio && pRadio.value === "view_and_analyze"
+              ? "View & Analyze"
+              : "View Only";
+        }
+        if (reqSumUntil && reqValidUntil) {
+          reqSumUntil.textContent = reqValidUntil.value || "—";
+        }
+      }
+
+      function applyReqGroup() {
+        if (!reqGroupSelect) return;
+        var gId = Number(reqGroupSelect.value);
+        var grp = null;
+        for (var i = 0; i < reqGroupsData.length; i++) {
+          if (Number(reqGroupsData[i].id) === gId) {
+            grp = reqGroupsData[i];
+            break;
+          }
+        }
+        var memberSet = new Set(
+          grp && Array.isArray(grp.record_ids)
+            ? grp.record_ids.map(String)
+            : []
+        );
+        reqRows.forEach(function (row) {
+          var cb = row.querySelector("[data-req-record-checkbox]");
+          if (cb)
+            cb.checked = memberSet.has(row.getAttribute("data-record-id"));
+        });
+        updateReqSummary();
+      }
+
+      function applyReqFilter() {
+        var wantType = reqFilterType ? reqFilterType.value : "all";
+        var wantHosp = reqFilterHospital ? reqFilterHospital.value : "";
+        var fromDate = reqFilterFrom ? reqFilterFrom.value : "";
+        var toDate = reqFilterTo ? reqFilterTo.value : "";
+        reqRows.forEach(function (row) {
+          var rType = row.getAttribute("data-record-type") || "";
+          var rHosp = row.getAttribute("data-hospital-id") || "";
+          var rDate = row.getAttribute("data-record-date") || "";
+          var matches = true;
+          if (wantType && wantType !== "all" && rType !== wantType)
+            matches = false;
+          if (wantHosp && rHosp !== wantHosp) matches = false;
+          if (fromDate && (!rDate || rDate < fromDate)) matches = false;
+          if (toDate && (!rDate || rDate > toDate)) matches = false;
+          var cb = row.querySelector("[data-req-record-checkbox]");
+          if (cb) cb.checked = matches;
+        });
+        updateReqSummary();
+      }
+
+      reqApproveForm
+        .querySelectorAll('input[name="selection_mode"]')
+        .forEach(function (radio) {
+          radio.addEventListener("change", function () {
+            var mode = radio.value;
+            if (reqPanelGroup)
+              reqPanelGroup.classList.toggle("d-none", mode !== "group");
+            if (reqPanelFilter)
+              reqPanelFilter.classList.toggle("d-none", mode !== "filter");
+          });
+        });
+
+      if (applyReqGroupBtn) {
+        applyReqGroupBtn.addEventListener("click", applyReqGroup);
+      }
+      if (reqGroupSelect) {
+        reqGroupSelect.addEventListener("change", applyReqGroup);
+      }
+      if (applyReqFilterBtn) {
+        applyReqFilterBtn.addEventListener("click", applyReqFilter);
+      }
+
+      reqApproveForm.addEventListener("change", updateReqSummary);
+      reqApproveForm.addEventListener("input", updateReqSummary);
+      updateReqSummary();
     }
 
     // 7. Client-side .txt FileReader for Record Intake (/staff/patients/:id/records/new)

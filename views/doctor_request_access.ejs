@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Request Patient Access | Healthcare RAG Platform</title>
+    <link rel="stylesheet" href="/static/css/app.css">
+</head>
+<body>
+<%- include("partials/navbar", {
+    user,
+    csrf_token,
+    active_nav: "doctor_requests",
+    sidebar_patient_id: patient_id
+}) %>
+
+<nav class="breadcrumb-bar" aria-label="Breadcrumb">
+    <ol class="breadcrumb-list">
+        <li class="breadcrumb-item"><a href="/doctor">Doctor Dashboard</a></li>
+        <li class="breadcrumb-item"><a href="/doctor/patients">Hospital Patients</a></li>
+        <li class="breadcrumb-item" aria-current="page">Request Access</li>
+    </ol>
+</nav>
+
+<header class="page-header">
+    <div>
+        <div class="page-header-kicker">Doctor Workspace &middot; <%= user.hospital_name %></div>
+        <h1 class="page-header-title">
+            <% if (patient_name) { %>
+                Request Access for <%= patient_name %>
+            <% } else { %>
+                Request Patient Access
+            <% } %>
+        </h1>
+        <p class="page-header-subtitle">
+            Submit a formal access request to the patient. A request never grants access until the patient explicitly reviews and approves it.
+        </p>
+    </div>
+    <div class="page-header-actions">
+        <a href="/doctor/requests" class="btn btn-secondary">My Access Requests</a>
+        <a href="/doctor/patients" class="btn btn-secondary">Back to Patients</a>
+    </div>
+</header>
+
+<% if (error) { %>
+<div class="alert alert-danger mb-4" role="alert">
+    <div class="alert-body"><%= error %></div>
+</div>
+<% } %>
+
+<% if (patient_id && patient_name) { %>
+    <% if (pending_request) { %>
+    <section class="card-surface mb-4" role="status">
+        <div class="mb-2">
+            <%- include("components/status_pill", { status: "pending", label: "Pending" }) %>
+        </div>
+        <h2 class="h4 mb-1">Access requested on <%= pending_request.createdAt.slice(0, 10) %>. Waiting for the patient.</h2>
+        <p class="text-muted small mb-3">
+            You already have an active pending request for this patient (expires <code><%= pending_request.expiresAt %></code>). Only one pending request is permitted per doctor and patient pair.
+        </p>
+        <div class="d-flex gap-2">
+            <a href="/doctor/requests" class="btn btn-sm btn-primary">Manage Requests</a>
+            <a href="/doctor/patients/<%= patient_id %>" class="btn btn-sm btn-secondary">Back to Patient Page</a>
+        </div>
+    </section>
+    <% } else { %>
+    <section class="card-surface mb-4">
+        <h2 class="h4 mb-3">Access Request Details</h2>
+        <form method="post" action="/doctor/patients/<%= patient_id %>/request-access">
+            <input type="hidden" name="csrf_token" value="<%= csrf_token %>">
+
+            <fieldset class="form-group mb-4">
+                <legend class="form-label fw-semibold mb-2">1. Requested Permission Level</legend>
+                <div class="d-flex flex-column gap-2">
+                    <label class="border rounded p-3 d-flex align-items-start gap-2" style="background-color: var(--bg-surface-subtle); cursor: pointer;">
+                        <input
+                            type="radio"
+                            name="permission"
+                            value="view"
+                            class="mt-1"
+                            <%= form_permission !== "view_and_analyze" ? "checked" : "" %>
+                            required
+                        >
+                        <div>
+                            <div class="fw-semibold">View Only (<code>view</code>) — Read the records</div>
+                            <div class="small text-muted">
+                                Allows you to read the records the patient selects, search them with BM25, view the longitudinal clinical timeline, and inspect contradiction flags. Does not allow AI analysis.
+                            </div>
+                        </div>
+                    </label>
+
+                    <label class="border rounded p-3 d-flex align-items-start gap-2" style="background-color: var(--bg-surface-subtle); cursor: pointer;">
+                        <input
+                            type="radio"
+                            name="permission"
+                            value="view_and_analyze"
+                            class="mt-1"
+                            <%= form_permission === "view_and_analyze" ? "checked" : "" %>
+                            required
+                        >
+                        <div>
+                            <div class="fw-semibold">View &amp; Analyze (<code>view_and_analyze</code>) — Read the records and also allow AI analysis</div>
+                            <div class="small text-muted">
+                                Includes everything in View Only plus permission to generate de-identified, citation-grounded AI summaries across the approved records.
+                            </div>
+                        </div>
+                    </label>
+                </div>
+            </fieldset>
+
+            <div class="form-group mb-4">
+                <label for="duration_days" class="form-label fw-semibold">2. Requested Duration</label>
+                <select id="duration_days" name="duration_days" class="form-select" required>
+                    <% duration_presets.forEach(function(days) { %>
+                    <option value="<%= days %>" <%= Number(form_duration) === days ? "selected" : "" %>>
+                        <%= days %> days
+                    </option>
+                    <% }); %>
+                </select>
+                <div class="form-text">
+                    The patient may approve a shorter duration or lower permission level than requested, and can revoke access at any time.
+                </div>
+            </div>
+
+            <div class="form-group mb-4">
+                <label for="purpose" class="form-label fw-semibold">3. Clinical Purpose for Request (Required)</label>
+                <textarea
+                    id="purpose"
+                    name="purpose"
+                    class="form-control"
+                    rows="4"
+                    minlength="<%= min_purpose_length %>"
+                    maxlength="<%= max_purpose_length %>"
+                    placeholder="Explain clearly in plain English why you are requesting access (e.g., Reviewing recent metabolic panels and medication history prior to outpatient follow-up consultation)..."
+                    required
+                ><%= form_purpose %></textarea>
+                <div class="form-text">
+                    Required plain text (<%= min_purpose_length %> to <%= max_purpose_length %> characters). Shown to the patient on their review screen; only a cryptographic hash and length are stored in the system audit log.
+                </div>
+            </div>
+
+            <div class="d-flex flex-wrap gap-2">
+                <button type="submit" class="btn btn-primary" data-loading-text="Sending Request...">
+                    Send Access Request
+                </button>
+                <a href="/doctor/patients/<%= patient_id %>" class="btn btn-secondary">Cancel</a>
+            </div>
+        </form>
+    </section>
+    <% } %>
+<% } %>
+
+<%- include("partials/footer") %>
+</body>
+</html>

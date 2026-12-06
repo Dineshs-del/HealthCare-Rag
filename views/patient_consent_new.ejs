@@ -22,16 +22,17 @@
         <div class="page-header-kicker">Patient Portal &middot; Consent Authorization</div>
         <h1 class="page-header-title">Grant Consent</h1>
         <p class="page-header-subtitle">
-            Authorise a specific doctor to access one of your medical records for a defined UTC time window (up to 365 days).
+            Share one record, a saved Record Group, filtered records, or all existing records with a specific doctor for a defined UTC time window (up to 365 days). Every grant is a snapshot of today's selected records.
         </p>
     </div>
     <div class="page-header-actions">
+        <a href="/patient/groups" class="btn btn-secondary">Manage Record Groups</a>
         <a href="/patient/consents" class="btn btn-secondary">Back to My Consents</a>
     </div>
 </header>
 
 <% if (message) { %>
-<div class="alert alert-danger" role="alert">
+<div class="alert alert-danger mb-4" role="alert">
     <div class="alert-body"><%= message %></div>
 </div>
 <% } %>
@@ -39,7 +40,7 @@
 <% if (records.length === 0) { %>
 <%- include("components/empty_state", {
     title: "No Medical Records Available",
-    description: "You have no medical records available to grant consent on.",
+    description: "You have no active medical records available to grant consent on.",
     icon: "file",
     cta_href: "/patient",
     cta_label: "Back to Dashboard"
@@ -53,50 +54,242 @@
     cta_label: "Back to Dashboard"
 }) %>
 <% } else { %>
-<form method="post" action="/patient/consents/new" id="grantConsentForm">
+<form
+    method="post"
+    action="/patient/consents/new"
+    id="grantConsentForm"
+    data-groups="<%= JSON.stringify(groups) %>"
+    data-preselected-mode="<%= preselected_mode %>"
+>
     <input type="hidden" name="csrf_token" value="<%= csrf_token %>">
+    <input type="hidden" name="wizard_submit" value="1">
 
+    <!-- Step 1: Doctor -->
     <section class="dashboard-card mb-4">
         <div class="d-flex align-items-center gap-2 mb-3">
             <span class="flow-step-num" style="margin-bottom: 0;">1</span>
-            <h2 class="h4 mb-0">Select Medical Record &amp; Doctor</h2>
+            <h2 class="h4 mb-0">Select Doctor</h2>
         </div>
 
-        <div class="row">
-            <div class="col-md-6 form-group mb-0">
-                <label for="record_id" class="form-label">Medical Record</label>
-                <select class="form-select" id="record_id" name="record_id" required>
-                    <option value="all" <%= !preselected_record_id ? "selected" : "" %>>
-                        All My Active Records (<%= records.length %> record<%= records.length === 1 ? "" : "s" %> — grant on all at once)
-                    </option>
-                    <% for (const record of records) { %>
-                    <option value="<%= record.record_id %>" <%= preselected_record_id === record.record_id ? "selected" : "" %>>
-                        <%= record.record_title %> — <%= record.record_type %> (<%= record.hospital_name %><%= record.record_date ? ", " + record.record_date : "" %>)
-                    </option>
-                    <% } %>
-                </select>
+        <div class="form-group mb-0">
+            <label for="doctor_user_id" class="form-label fw-semibold">Authorised Doctor</label>
+            <select class="form-select" id="doctor_user_id" name="doctor_user_id" required>
+                <% for (let i = 0; i < doctors.length; i++) { const doc = doctors[i]; %>
+                <option value="<%= doc.user_id %>" <%= i === 0 ? "selected" : "" %>>
+                    <%= doc.full_name %> — <%= doc.specialty %> (<%= doc.hospital_name %>)
+                </option>
+                <% } %>
+            </select>
+        </div>
+    </section>
+
+    <!-- Step 2: What to Share -->
+    <section class="dashboard-card mb-4">
+        <div class="d-flex align-items-center gap-2 mb-3">
+            <span class="flow-step-num" style="margin-bottom: 0;">2</span>
+            <h2 class="h4 mb-0">Choose What to Share (Snapshot)</h2>
+        </div>
+
+        <div class="choice-card-grid mb-4">
+            <label class="choice-card" for="mode_single">
+                <input
+                    type="radio"
+                    name="selection_mode"
+                    id="mode_single"
+                    value="single"
+                    <%= preselected_mode === "single" ? "checked" : "" %>
+                >
+                <div>
+                    <div class="fw-semibold mb-1">Single Record</div>
+                    <div class="small text-muted">Share one specific medical document.</div>
+                </div>
+            </label>
+
+            <label class="choice-card" for="mode_group">
+                <input
+                    type="radio"
+                    name="selection_mode"
+                    id="mode_group"
+                    value="group"
+                    <%= preselected_mode === "group" ? "checked" : "" %>
+                >
+                <div>
+                    <div class="fw-semibold mb-1">Saved Record Group (<%= groups.length %>)</div>
+                    <div class="small text-muted">Pick one of your saved groups, then fine-tune if needed.</div>
+                </div>
+            </label>
+
+            <label class="choice-card" for="mode_filter">
+                <input
+                    type="radio"
+                    name="selection_mode"
+                    id="mode_filter"
+                    value="filter"
+                    <%= preselected_mode === "filter" ? "checked" : "" %>
+                >
+                <div>
+                    <div class="fw-semibold mb-1">Quick Filter (Type, Hospital, Date)</div>
+                    <div class="small text-muted">Match records by type, hospital, or date range.</div>
+                </div>
+            </label>
+
+            <label class="choice-card" for="mode_all">
+                <input
+                    type="radio"
+                    name="selection_mode"
+                    id="mode_all"
+                    value="all"
+                    <%= preselected_mode === "all" ? "checked" : "" %>
+                >
+                <div>
+                    <div class="fw-semibold mb-1">All My Active Records (<%= records.length %>)</div>
+                    <div class="small text-muted">Select all <%= records.length %> records existing today.</div>
+                </div>
+            </label>
+        </div>
+
+        <!-- Single Record selector -->
+        <div id="modePanelSingle" class="card-surface mb-3 <%= preselected_mode === 'single' ? '' : 'd-none' %>">
+            <label for="record_id" class="form-label fw-semibold">Choose One Medical Record</label>
+            <select class="form-select" id="record_id" name="record_id">
+                <% for (let i = 0; i < records.length; i++) { const record = records[i]; %>
+                <option value="<%= record.record_id %>" <%= (preselected_record_id ? preselected_record_id === record.record_id : i === 0) ? "selected" : "" %>>
+                    <%= record.record_title %> — <%= record.record_type %> (<%= record.hospital_name %><%= record.record_date ? ", " + record.record_date : "" %>)
+                </option>
+                <% } %>
+            </select>
+        </div>
+
+        <!-- Group selector -->
+        <div id="modePanelGroup" class="card-surface mb-3 <%= preselected_mode === 'group' ? '' : 'd-none' %>">
+            <% if (groups.length === 0) { %>
+            <div class="small text-muted">
+                You have no saved Record Groups yet. <a href="/patient/groups" class="fw-semibold">Create a Record Group</a> first, or choose Quick Filter / Single Record.
+            </div>
+            <% } else { %>
+            <label for="group_id" class="form-label fw-semibold">Choose a Record Group</label>
+            <select class="form-select" id="group_id" name="group_id">
+                <% for (let i = 0; i < groups.length; i++) { const g = groups[i]; %>
+                <option value="<%= g.id %>" <%= (preselected_group_id ? preselected_group_id === g.id : i === 0) ? "selected" : "" %>>
+                    <%= g.name %> (<%= g.record_count %> active record<%= g.record_count === 1 ? "" : "s" %>)
+                </option>
+                <% } %>
+            </select>
+            <div class="form-text">Records added to this group later will NOT be shared automatically.</div>
+            <% } %>
+        </div>
+
+        <!-- Filter selector -->
+        <div id="modePanelFilter" class="card-surface mb-3 <%= preselected_mode === 'filter' ? '' : 'd-none' %>">
+            <div class="row g-3">
+                <div class="col-md-3">
+                    <label for="filter_record_type" class="form-label small fw-semibold">Document Type</label>
+                    <select class="form-select" id="filter_record_type" name="filter_record_type">
+                        <option value="all" selected>All types</option>
+                        <% for (const dt of record_types) { %>
+                        <option value="<%= dt %>"><%= dt.replace(/_/g, " ") %></option>
+                        <% } %>
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label for="filter_hospital_id" class="form-label small fw-semibold">Hospital</label>
+                    <select class="form-select" id="filter_hospital_id" name="filter_hospital_id">
+                        <option value="" selected>Any hospital</option>
+                        <% for (const h of hospitals) { %>
+                        <option value="<%= h.hospital_id %>"><%= h.hospital_name %></option>
+                        <% } %>
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label for="filter_date_from" class="form-label small fw-semibold">Date From</label>
+                    <input type="date" class="form-control" id="filter_date_from" name="filter_date_from">
+                </div>
+                <div class="col-md-3">
+                    <label for="filter_date_to" class="form-label small fw-semibold">Date To</label>
+                    <input type="date" class="form-control" id="filter_date_to" name="filter_date_to">
+                </div>
+            </div>
+        </div>
+
+        <!-- All records confirmation -->
+        <div id="modePanelAll" class="alert alert-warning mb-3 <%= preselected_mode === 'all' ? '' : 'd-none' %>" role="status">
+            <div class="alert-body w-100">
+                <div class="fw-semibold mb-1">Explicit Confirmation Required for "All My Records"</div>
+                <p class="small mb-2">
+                    <strong>Does this include records added in future?</strong> No: only the <strong><%= records.length %></strong> record<%= records.length === 1 ? "" : "s" %> existing today will be shared. Any future hospital uploads will remain private unless you grant consent again.
+                </p>
+                <label class="d-flex align-items-start gap-2 small fw-semibold" style="cursor: pointer;">
+                    <input type="checkbox" id="confirm_all_records" name="confirm_all_records" value="1" class="mt-1">
+                    <span>I understand this shares only the <%= records.length %> records existing today and will not share future uploads automatically.</span>
+                </label>
+            </div>
+        </div>
+
+        <!-- Matched / Fine-tune Record Checklist -->
+        <div class="card-surface" id="matchedRecordsPanel">
+            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+                <div>
+                    <div class="fw-semibold small">
+                        Selected Records Checklist
+                        <span class="badge bg-secondary ms-1 tabular-nums" id="matchedRecordsCount">1</span>
+                    </div>
+                    <div class="small text-muted">Untick any record you prefer not to share, or tick additional records before reviewing.</div>
+                </div>
+                <div class="d-flex gap-2">
+                    <button type="button" class="btn btn-sm btn-ghost" id="selectAllWizardRecordsBtn">Tick All</button>
+                    <button type="button" class="btn btn-sm btn-ghost" id="clearAllWizardRecordsBtn">Clear All</button>
+                </div>
             </div>
 
-            <div class="col-md-6 form-group mb-0">
-                <label for="doctor_user_id" class="form-label">Doctor</label>
-                <select class="form-select" id="doctor_user_id" name="doctor_user_id" required>
-                    <% for (let i = 0; i < doctors.length; i++) { const doc = doctors[i]; %>
-                    <option value="<%= doc.user_id %>" <%= i === 0 ? "selected" : "" %>>
-                        <%= doc.full_name %> — <%= doc.specialty %> (<%= doc.hospital_name %>)
-                    </option>
-                    <% } %>
-                </select>
+            <div class="d-flex flex-column gap-2" style="max-height: 280px; overflow-y: auto;">
+                <% for (let i = 0; i < records.length; i++) { const rec = records[i]; %>
+                <%
+                  const shouldDefaultCheck =
+                    preselected_mode === "single"
+                      ? (preselected_record_id ? preselected_record_id === rec.record_id : i === 0)
+                      : preselected_mode === "all";
+                %>
+                <label
+                    class="border rounded p-2 d-flex align-items-start gap-2"
+                    style="background-color: var(--bg-surface); cursor: pointer;"
+                    data-wizard-record-row
+                    data-record-id="<%= rec.record_id %>"
+                    data-record-title="<%= rec.record_title %>"
+                    data-record-type="<%= rec.record_type %>"
+                    data-hospital-id="<%= rec.hospital_id %>"
+                    data-hospital-name="<%= rec.hospital_name %>"
+                    data-record-date="<%= rec.record_date || '' %>"
+                >
+                    <input
+                        type="checkbox"
+                        name="selected_record_ids"
+                        value="<%= rec.record_id %>"
+                        class="mt-1"
+                        data-wizard-record-checkbox
+                        <%= shouldDefaultCheck ? "checked" : "" %>
+                    >
+                    <div>
+                        <div class="fw-semibold small"><%= rec.record_title %></div>
+                        <div class="small text-muted">
+                            <code><%= rec.record_date || "—" %></code> &middot;
+                            <span><%= rec.record_type %></span> &middot;
+                            <span><%= rec.hospital_name %></span>
+                        </div>
+                    </div>
+                </label>
+                <% } %>
             </div>
         </div>
     </section>
 
+    <!-- Step 3: Permission & Window -->
     <section class="dashboard-card mb-4">
         <div class="d-flex align-items-center gap-2 mb-3">
-            <span class="flow-step-num" style="margin-bottom: 0;">2</span>
-            <h2 class="h4 mb-0">Choose Permission Level</h2>
+            <span class="flow-step-num" style="margin-bottom: 0;">3</span>
+            <h2 class="h4 mb-0">Choose Permission Level &amp; Validity Window (UTC)</h2>
         </div>
 
-        <div class="choice-card-grid">
+        <div class="choice-card-grid mb-4">
             <label class="choice-card" for="perm_view">
                 <input
                     type="radio"
@@ -110,7 +303,7 @@
                         View only (<code>view</code>)
                     </div>
                     <div class="small text-muted">
-                        "view" lets the doctor read the record, search it with BM25, and include it in the Longitudinal Timeline and Contradiction Detection. It never reaches the AI Summary engine.
+                        "view" lets the doctor read the selected records, search them with BM25, and include them in the Longitudinal Timeline and Contradiction Detection. They never reach the AI Summary engine.
                     </div>
                 </div>
             </label>
@@ -129,22 +322,15 @@
                         View and analyze (<code>view_and_analyze</code>)
                     </div>
                     <div class="small text-muted">
-                        "view and analyze" lets the doctor read the record and also lets the AI assistant analyse de-identified snippets from it for that doctor.
+                        "view and analyze" lets the doctor read the selected records and also lets the AI assistant analyse de-identified snippets from them for that doctor.
                     </div>
                 </div>
             </label>
         </div>
-    </section>
-
-    <section class="dashboard-card mb-4">
-        <div class="d-flex align-items-center gap-2 mb-3">
-            <span class="flow-step-num" style="margin-bottom: 0;">3</span>
-            <h2 class="h4 mb-0">Define Validity Window (UTC)</h2>
-        </div>
 
         <div class="row">
             <div class="col-md-6 form-group mb-0">
-                <label for="valid_from" class="form-label">Valid From (UTC)</label>
+                <label for="valid_from" class="form-label fw-semibold">Valid From (UTC)</label>
                 <input
                     type="datetime-local"
                     class="form-control tabular-nums"
@@ -157,7 +343,7 @@
             </div>
 
             <div class="col-md-6 form-group mb-0">
-                <label for="valid_until" class="form-label">Valid Until (UTC)</label>
+                <label for="valid_until" class="form-label fw-semibold">Valid Until (UTC)</label>
                 <input
                     type="datetime-local"
                     class="form-control tabular-nums"
@@ -171,29 +357,60 @@
         </div>
     </section>
 
+    <!-- Step 4: Review -->
     <section class="dashboard-card mb-4" style="background-color: var(--bg-surface-subtle);">
         <div class="d-flex align-items-center gap-2 mb-3">
             <span class="flow-step-num" style="margin-bottom: 0;">4</span>
-            <h2 class="h4 mb-0">Review Authorization Summary Before Submitting</h2>
+            <h2 class="h4 mb-0">Review Every Selected Record Before Submitting</h2>
         </div>
-        <div class="row small mb-4">
-            <div class="col-md-3">
-                <div class="text-muted">Selected Record</div>
-                <div class="fw-semibold" id="summaryRecordText">Not selected yet</div>
-            </div>
-            <div class="col-md-3">
+
+        <div class="row small mb-3">
+            <div class="col-md-3 mb-2">
                 <div class="text-muted">Authorised Doctor</div>
                 <div class="fw-semibold" id="summaryDoctorText">Not selected yet</div>
             </div>
-            <div class="col-md-3">
-                <div class="text-muted">Permission Scope</div>
-                <div class="fw-semibold" id="summaryPermissionText">View Only (view)</div>
+            <div class="col-md-3 mb-2">
+                <div class="text-muted">Selection Summary</div>
+                <div class="fw-semibold" id="summaryRecordText">1 record selected</div>
             </div>
-            <div class="col-md-3">
+            <div class="col-md-3 mb-2">
+                <div class="text-muted">Permission Scope</div>
+                <div class="fw-semibold" id="summaryPermissionText">View and Analyze (view_and_analyze)</div>
+            </div>
+            <div class="col-md-3 mb-2">
                 <div class="text-muted">UTC Validity Window</div>
                 <div class="fw-semibold tabular-nums" id="summaryWindowText">—</div>
             </div>
         </div>
+
+        <div class="table-responsive mb-3 card-surface" style="max-height: 220px; overflow-y: auto;">
+            <table class="table table-hover align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th>Record Title</th>
+                        <th>Date</th>
+                        <th>Type</th>
+                        <th>Hospital</th>
+                    </tr>
+                </thead>
+                <tbody id="summarySelectedRecordsBody">
+                    <tr>
+                        <td colspan="4" class="small text-muted">Selected records will appear here.</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+
+        <div class="alert alert-info mb-3" role="status">
+            <div class="alert-body small">
+                <strong>Snapshot rule:</strong> This grant covers only the exact records listed above today. Adding records to a group or receiving new hospital uploads later will never grant access automatically. Step-up verification is required.
+            </div>
+        </div>
+
+        <label class="d-flex align-items-start gap-2 small fw-semibold mb-4" style="cursor: pointer;">
+            <input type="checkbox" id="confirm_review" name="confirm_review" value="1" class="mt-1" required>
+            <span>I have reviewed the selected records, doctor, permission level, and UTC window above and confirm granting this access.</span>
+        </label>
 
         <div class="d-flex flex-wrap gap-2">
             <button type="submit" class="btn btn-primary" data-loading-text="Granting Consent...">

@@ -21,7 +21,7 @@
         <div class="page-header-kicker">Patient Portal &middot; Consent Registry</div>
         <h1 class="page-header-title">My Consents</h1>
         <p class="page-header-subtitle">
-            Review Active, Scheduled, Expired, and Revoked doctor permissions. Revoking an active or scheduled consent takes effect immediately.
+            Review Active, Scheduled, Expired, Revoked, and Partially revoked permissions. Revoking an individual consent or an entire group grant takes effect immediately.
         </p>
     </div>
     <div class="page-header-actions">
@@ -29,22 +29,158 @@
             <%- include("components/icon", { name: "plus", size: 16 }) %>
             <span>Grant New Consent</span>
         </a>
+        <a href="/patient/groups" class="btn btn-secondary">Record Groups</a>
         <a href="/patient" class="btn btn-secondary">Back to Dashboard</a>
     </div>
 </header>
 
 <% if (message) { %>
-<div class="alert alert-info" role="status" aria-live="polite">
+<div class="alert alert-info mb-4" role="status" aria-live="polite">
     <div class="alert-body"><%= message %></div>
     <button type="button" class="btn btn-sm btn-ghost" data-alert-dismiss aria-label="Dismiss message">&times;</button>
 </div>
 <% } %>
 
+<% if (typeof group_grants !== "undefined" && group_grants.length > 0) { %>
+<section class="dashboard-card mb-4" aria-label="Group and bulk consent grants">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+        <div>
+            <h2 class="h4 mb-0">Group &amp; Bulk Grants</h2>
+            <span class="text-muted small tabular-nums"><%= group_grants.length %> bulk grant<%= group_grants.length === 1 ? "" : "s" %> — expand any row to inspect or revoke individual records</span>
+        </div>
+    </div>
+
+    <div class="d-flex flex-column gap-3">
+        <% for (const gg of group_grants) { %>
+        <article class="card-surface">
+            <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-2">
+                <div>
+                    <div class="d-flex align-items-center flex-wrap gap-2 mb-1">
+                        <h3 class="h4 mb-0"><%= gg.selection_label %></h3>
+                        <span class="badge bg-secondary tabular-nums"><%= gg.record_count %> record<%= gg.record_count === 1 ? "" : "s" %></span>
+                        <%- include("components/status_pill", { status: gg.status, label: gg.status }) %>
+                    </div>
+                    <div class="small text-muted">
+                        Doctor: <strong><%= gg.doctor_name %></strong> (<%= gg.doctor_specialty %>) &middot;
+                        Hospital: <strong><%= gg.hospital_name %></strong> &middot;
+                        Permission:
+                        <% if (gg.permission === "view_and_analyze") { %>
+                            <strong>View &amp; Analyze</strong>
+                        <% } else { %>
+                            <strong>View Only</strong>
+                        <% } %>
+                    </div>
+                    <div class="small text-muted mt-1">
+                        UTC Window: <code><%= gg.valid_from %></code> to <code><%= gg.valid_until %></code>
+                    </div>
+                </div>
+
+                <div class="d-flex flex-wrap gap-2">
+                    <% if (gg.can_update_records) { %>
+                    <a href="/patient/consents/groups/<%= gg.id %>/edit" class="btn btn-sm btn-secondary">
+                        Update shared records
+                    </a>
+                    <% } %>
+                    <% if (gg.can_revoke_all) { %>
+                    <%- include("components/confirm_button", {
+                        dialog_id: "revoke-group-grant-" + gg.id,
+                        button_label: "Revoke all",
+                        button_class: "btn btn-sm btn-outline-danger",
+                        dialog_title: "Revoke All Consents in This Grant?",
+                        dialog_message: "This immediately revokes all active or scheduled records shared with " + gg.doctor_name + " under \"" + gg.selection_label + "\". Step-up verification is required.",
+                        action: "/patient/consents/groups/" + gg.id + "/revoke",
+                        csrf_token: csrf_token
+                    }) %>
+                    <% } %>
+                </div>
+            </div>
+
+            <% if (gg.new_in_group_count > 0 && gg.can_update_records) { %>
+            <div class="alert alert-warning mt-2 mb-2" role="status">
+                <div class="alert-body small d-flex justify-content-between align-items-center flex-wrap gap-2 w-100">
+                    <span>
+                        <strong><%= gg.new_in_group_count %></strong> new record<%= gg.new_in_group_count === 1 ? " was" : "s were" %> added to the linked group since this snapshot was granted.
+                    </span>
+                    <a href="/patient/consents/groups/<%= gg.id %>/edit" class="btn btn-sm btn-primary">Review &amp; update access</a>
+                </div>
+            </div>
+            <% } %>
+
+            <details class="mt-2">
+                <summary class="small fw-semibold" style="cursor: pointer;">
+                    Show individual records in this grant (<%= gg.child_consents.length %>)
+                </summary>
+                <div class="table-responsive mt-2">
+                    <table class="table table-hover align-middle mb-0">
+                        <thead>
+                            <tr>
+                                <th>Record</th>
+                                <th>Date</th>
+                                <th>Type</th>
+                                <th>Hospital</th>
+                                <th>Status</th>
+                                <th>Action</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <% for (const child of gg.child_consents) { %>
+                            <tr>
+                                <td>
+                                    <% if (child.record_id) { %>
+                                    <a href="/patient/records/<%= child.record_id %>" class="fw-semibold"><%= child.record_title %></a>
+                                    <% } else { %>
+                                    <%= child.record_title %>
+                                    <% } %>
+                                </td>
+                                <td><code><%= child.record_date || "—" %></code></td>
+                                <td><%= child.record_type %></td>
+                                <td><%= child.record_hospital_name %></td>
+                                <td><%- include("components/status_pill", { status: child.computed_status, label: child.computed_status }) %></td>
+                                <td>
+                                    <% if (child.can_revoke) { %>
+                                    <%- include("components/confirm_button", {
+                                        dialog_id: "revoke-group-" + gg.id + "-consent-" + child.consent_id,
+                                        button_label: "Revoke",
+                                        button_class: "btn btn-sm btn-outline-danger",
+                                        dialog_title: "Revoke Record Consent",
+                                        dialog_message: "Revoke " + gg.doctor_name + "'s access to \"" + child.record_title + "\" immediately?",
+                                        action: "/patient/consents/" + child.consent_id + "/revoke",
+                                        csrf_token: csrf_token
+                                    }) %>
+                                    <% } else { %>
+                                    <span class="text-muted small">—</span>
+                                    <% } %>
+                                </td>
+                            </tr>
+                            <% } %>
+                        </tbody>
+                    </table>
+                </div>
+            </details>
+        </article>
+        <% } %>
+    </div>
+</section>
+<% } %>
+
 <% if (consents.length > 0) { %>
 <section class="dashboard-card">
     <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
-        <h2 class="h4 mb-0">All Record Consents</h2>
-        <span class="text-muted small tabular-nums"><%= consents.length %> consent<%= consents.length === 1 ? "" : "s" %></span>
+        <div>
+            <h2 class="h4 mb-0">All Record Consents</h2>
+            <span class="text-muted small tabular-nums"><%= consents.length %> consent<%= consents.length === 1 ? "" : "s" %></span>
+        </div>
+        <% if (typeof active_or_scheduled_count !== "undefined" && active_or_scheduled_count > 0) { %>
+        <%- include("components/confirm_button", {
+            dialog_id: "revoke-all-consents-dialog",
+            button_label: "Revoke All Active (" + active_or_scheduled_count + ")",
+            button_class: "btn btn-sm btn-danger",
+            dialog_title: "Revoke All Active & Scheduled Consents?",
+            dialog_message: "This immediately revokes all " + active_or_scheduled_count + " active or scheduled consent(s) across all doctors. Step-up verification is required.",
+            action: "/patient/consents/revoke-all",
+            csrf_token: csrf_token
+        }) %>
+        <% } %>
     </div>
     <div class="table-responsive">
         <table class="table table-hover align-middle mb-0">

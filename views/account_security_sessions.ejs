@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Active Sessions | Healthcare RAG Platform</title>
+    <link rel="stylesheet" href="/static/css/app.css">
+</head>
+<body>
+    <%- include("partials/navbar", { user, csrf_token, active_nav: "account_security_sessions" }) %>
+
+    <nav class="breadcrumb-bar" aria-label="Breadcrumb">
+        <ol class="breadcrumb-list">
+            <li class="breadcrumb-item"><a href="/account/security">Account Security</a></li>
+            <li class="breadcrumb-item" aria-current="page">Active Sessions</li>
+        </ol>
+    </nav>
+
+    <header class="page-header">
+        <div>
+            <div class="page-header-kicker">Account Security &middot; Session Management</div>
+            <h1 class="page-header-title">Active Sessions</h1>
+            <p class="page-header-subtitle">
+                Sessions automatically expire after <strong><%= idle_timeout_minutes %> minutes</strong> of inactivity or <strong><%= absolute_lifetime_hours %> hours</strong> total lifetime. You can revoke any individual session or sign out everywhere.
+            </p>
+        </div>
+        <div class="page-header-actions">
+            <a href="/account/security" class="btn btn-secondary">Back to Security</a>
+            <%- include("components/confirm_button", {
+                dialog_id: "revoke-all-sessions-dialog",
+                button_label: "Sign out everywhere",
+                button_class: "btn btn-danger",
+                dialog_title: "Sign Out of All Sessions?",
+                dialog_message: "This immediately revokes every active session on all devices, including your current browser session, and returns you to the login page.",
+                action: "/account/security/sessions/revoke-all",
+                csrf_token: csrf_token
+            }) %>
+        </div>
+    </header>
+
+    <% if (message) { %>
+    <div class="alert alert-info mb-4" role="status">
+        <div class="alert-body"><%= message %></div>
+        <button type="button" class="btn btn-sm btn-ghost" data-alert-dismiss aria-label="Dismiss message">&times;</button>
+    </div>
+    <% } %>
+
+    <section class="dashboard-card">
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+            <h2 class="h4 mb-0">Currently Active Sessions</h2>
+            <span class="text-muted small tabular-nums"><%= sessions.length %> active session<%= sessions.length === 1 ? "" : "s" %></span>
+        </div>
+
+        <% if (sessions.length === 0) { %>
+            <%- include("components/empty_state", {
+                icon: "shield",
+                title: "No Active Sessions Found",
+                description: "Sign in again to establish a new session."
+            }) %>
+        <% } else { %>
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th>Device</th>
+                        <th>Network Prefix</th>
+                        <th>Signed In (UTC)</th>
+                        <th>Last Activity (UTC)</th>
+                        <th class="text-end">Action</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <% for (const sess of sessions) { %>
+                    <tr>
+                        <td>
+                            <span class="fw-semibold"><%= sess.coarse_device %></span>
+                            <% if (sess.is_current) { %>
+                            <span class="ms-1">
+                                <%- include("components/status_pill", { status: "active", label: "Current session" }) %>
+                            </span>
+                            <% } %>
+                        </td>
+                        <td><code><%= sess.ip_prefix %></code></td>
+                        <td><code><%= sess.created_at %></code></td>
+                        <td><code><%= sess.last_seen_at %></code></td>
+                        <td class="text-end">
+                            <form method="post" action="/account/security/sessions/<%= sess.public_id %>/revoke" class="d-inline">
+                                <input type="hidden" name="csrf_token" value="<%= csrf_token %>">
+                                <button type="submit" class="btn btn-sm btn-outline-danger">
+                                    <%= sess.is_current ? "Sign out this session" : "Revoke" %>
+                                </button>
+                            </form>
+                        </td>
+                    </tr>
+                    <% } %>
+                </tbody>
+            </table>
+        </div>
+        <% } %>
+    </section>
+
+    <%- include("partials/footer") %>
+</body>
+</html>

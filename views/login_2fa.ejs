@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Two-Factor Verification | Healthcare RAG Platform</title>
+    <link rel="stylesheet" href="/static/css/app.css">
+</head>
+<body>
+    <a href="#main-content" class="skip-link">Skip to main content</a>
+
+    <header class="app-topbar" role="banner">
+        <div class="topbar-brand-group">
+            <a class="brand-wordmark" href="/">
+                <span class="brand-mark-icon">
+                    <%- include("components/icon", { name: "shield", size: 17 }) %>
+                </span>
+                <span>Healthcare RAG Platform</span>
+            </a>
+        </div>
+        <div class="topbar-actions">
+            <button
+                type="button"
+                class="btn btn-sm btn-secondary"
+                data-theme-toggle
+                aria-label="Toggle colour theme"
+            >
+                <%- include("components/icon", { name: "sun", size: 15 }) %>
+                <span data-theme-label>Dark theme</span>
+            </button>
+            <a href="/login" class="btn btn-sm btn-ghost">Back to Sign In</a>
+        </div>
+    </header>
+
+    <main id="main-content" class="auth-split-layout" role="main">
+        <section class="auth-info-panel">
+            <div class="page-header-kicker">Step 2 of 2 &middot; Two-Factor Authentication</div>
+            <h1 class="h2 mb-3">Verify Your Second Factor</h1>
+            <p class="text-muted mb-4">
+                Your password for <strong><%= email %></strong> was verified. Enter the 6-digit code from your authenticator app or one of your saved one-time recovery codes to start your session.
+            </p>
+            <div class="p-3 rounded border" style="background-color: var(--bg-surface-subtle);">
+                <div class="fw-semibold small mb-2">Security Safeguards</div>
+                <ul class="small text-muted mb-0 ps-3">
+                    <li>This pending verification state expires in 5 minutes and grants zero access to any clinical records.</li>
+                    <li>Previously used 6-digit TOTP codes cannot be replayed.</li>
+                    <li>After 5 consecutive failed attempts, verification is temporarily locked for 15 minutes.</li>
+                </ul>
+            </div>
+        </section>
+
+        <section class="login-card">
+            <h2 class="mb-1">Enter Verification Code</h2>
+            <p class="text-muted small mb-4">
+                Signing in as <strong><%= email %></strong>
+            </p>
+
+            <% if (error) { %>
+            <div class="alert alert-danger" role="alert">
+                <div class="alert-body"><%= error %></div>
+            </div>
+            <% } %>
+
+            <form method="post" action="/login/2fa">
+                <input type="hidden" name="csrf_token" value="<%= csrf_token %>">
+
+                <div class="form-group mb-4">
+                    <label for="code" class="form-label">6-Digit Authenticator Code or Recovery Code</label>
+                    <input
+                        type="text"
+                        class="form-control"
+                        id="code"
+                        name="code"
+                        placeholder="e.g. 123456 or ABCD-EFGH"
+                        autocomplete="one-time-code"
+                        autofocus
+                        required
+                    >
+                    <div class="form-text">Enter a 6-digit TOTP code (spaces ignored) or one unused recovery code.</div>
+                </div>
+
+                <button type="submit" class="btn btn-primary w-100 mb-3" data-loading-text="Verifying...">
+                    Verify &amp; Complete Sign In
+                </button>
+            </form>
+
+            <form method="post" action="/logout" class="text-center">
+                <input type="hidden" name="csrf_token" value="<%= csrf_token %>">
+                <button type="submit" class="btn btn-sm btn-ghost">Cancel and start over</button>
+            </form>
+        </section>
+    </main>
+
+    <footer class="app-footer" role="contentinfo">
+        <div>
+            <strong>Healthcare RAG Platform</strong> &middot;
+            Permission-aware clinical intelligence platform.
+        </div>
+    </footer>
+    <script src="/static/js/app.js"></script>
+</body>
+</html>

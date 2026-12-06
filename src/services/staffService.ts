@@ -4,8 +4,13 @@ import {
   store,
   utcNowIso,
 } from "../store.js";
-import { AuthenticatedUser, hashPassword } from "./authService.js";
+import {
+  AuthenticatedUser,
+  hashPassword,
+  validatePasswordPolicy,
+} from "./authService.js";
 import { computeConsentStatus, writeAuditLog } from "./consentService.js";
+import { getDoctorPendingRequestForPatient } from "./accessRequestService.js";
 
 const EMAIL_PATTERN = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 const ISO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
@@ -37,6 +42,8 @@ export interface DoctorHospitalPatientListItem {
   linked_at: string;
   has_portal_login: boolean;
   consent_status: DoctorPatientConsentSummary;
+  has_pending_request: boolean;
+  pending_request_created_at: string | null;
 }
 
 export function isValidPastOrTodayIsoDate(dateStr: string): boolean {
@@ -312,28 +319,42 @@ export function createPatientLoginAccount(params: {
     };
   }
 
-  if (tempPassword.length < 12) {
+  const policy = validatePasswordPolicy({
+    password: tempPassword,
+    fullName: patient.full_name,
+    email,
+  });
+  if (!policy.valid) {
     return {
       success: false,
       statusCode: 400,
       error:
+        policy.error ??
         "Temporary password must contain at least 12 non-whitespace characters.",
     };
   }
 
   const now = utcNowIso();
   const newUserId = store.nextIds.user++;
+  const passwordHash = hashPassword(tempPassword);
 
   store.users.push({
     user_id: newUserId,
     hospital_id: null,
     full_name: patient.full_name,
     email,
-    password_hash: hashPassword(tempPassword),
+    password_hash: passwordHash,
+    passwordHistoryHashes: [passwordHash],
     role: "patient",
     specialty: null,
     is_active: 1,
     must_change_password: true,
+    totpSecretEncrypted: null,
+    totpPendingSecretEncrypted: null,
+    totpEnabled: false,
+    totpEnrolledAt: null,
+    recoveryCodeHashes: [],
+    lastTotpStep: null,
     created_at: now,
   });
 
@@ -461,6 +482,11 @@ export function listHospitalPatientsForDoctor(params: {
     const hasPortalLogin = store.patientUserLinks.some(
       (l) => l.patient_id === patient.patient_id
     );
+    const pendingReq = getDoctorPendingRequestForPatient(
+      doctor.user_id,
+      patient.patient_id,
+      now
+    );
 
     items.push({
       patient_id: patient.patient_id,
@@ -476,6 +502,8 @@ export function listHospitalPatientsForDoctor(params: {
         patient.patient_id,
         now
       ),
+      has_pending_request: Boolean(pendingReq),
+      pending_request_created_at: pendingReq ? pendingReq.createdAt : null,
     });
   }
 

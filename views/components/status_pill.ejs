@@ -8,6 +8,7 @@
 
   if (
     s === "active" ||
+    s === "approved" ||
     s === "allowed" ||
     s === "in_range" ||
     s === "verified_ok" ||
@@ -28,10 +29,12 @@
     pillClass = "pill-info";
     iconName = "clock";
   } else if (
+    s === "pending" ||
     s === "review" ||
     s === "increasing" ||
     s === "warning" ||
-    s === "limited"
+    s === "limited" ||
+    s === "partially revoked"
   ) {
     pillClass = "pill-warn";
     iconName = "alert";

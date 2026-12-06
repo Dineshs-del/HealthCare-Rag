@@ -160,7 +160,7 @@
                                 aria-label="Show doctor password"
                             >Show</button>
                         </div>
-                        <div class="form-text">Minimum 12 non-whitespace characters.</div>
+                        <div class="form-text">Minimum 12 characters, not common/breached, and must not contain doctor name or email.</div>
                     </div>
 
                     <button type="submit" class="btn btn-primary w-100" data-loading-text="Creating Doctor...">
@@ -279,6 +279,7 @@
                                 <th>Doctor</th>
                                 <th>Specialty</th>
                                 <th>Status</th>
+                                <th>2FA</th>
                                 <th class="text-end">Action</th>
                             </tr>
                         </thead>
@@ -297,25 +298,78 @@
                                         <%- include("components/status_pill", { status: "revoked", label: "Inactive" }) %>
                                     <% } %>
                                 </td>
-                                <td class="text-end">
-                                    <% if (doc.is_active === 1) { %>
-                                        <%- include("components/confirm_button", {
-                                            dialogId: `toggleDocDialog_${doc.user_id}`,
-                                            triggerLabel: "Deactivate",
-                                            triggerClass: "btn btn-sm btn-secondary",
-                                            title: `Deactivate ${doc.full_name}?`,
-                                            description: "Deactivating this doctor immediately revokes their ability to sign in or retrieve patient records.",
-                                            action: `/admin/doctors/${doc.user_id}/toggle`,
-                                            csrfToken: csrf_token,
-                                            confirmLabel: "Confirm Deactivation",
-                                            confirmClass: "btn btn-danger"
-                                        }) %>
+                                <td>
+                                    <% if (doc.totpEnabled) { %>
+                                        <%- include("components/status_pill", { status: "active", label: "2FA Enabled" }) %>
                                     <% } else { %>
-                                        <form method="post" action="/admin/doctors/<%= doc.user_id %>/toggle" class="d-inline">
-                                            <input type="hidden" name="csrf_token" value="<%= csrf_token %>">
-                                            <button type="submit" class="btn btn-sm btn-primary">Activate</button>
-                                        </form>
+                                        <%- include("components/status_pill", { status: "warning", label: "Pending Setup" }) %>
                                     <% } %>
+                                </td>
+                                <td class="text-end">
+                                    <div class="d-flex flex-wrap justify-content-end gap-2">
+                                        <% if (doc.totpEnabled) { %>
+                                            <%- include("components/confirm_button", {
+                                                dialog_id: `reset2faDialog_${doc.user_id}`,
+                                                button_label: "Reset 2FA",
+                                                button_class: "btn btn-sm btn-outline-danger",
+                                                dialog_title: `Reset 2FA for ${doc.full_name}?`,
+                                                dialog_message: "This clears the doctor's authenticator secret and recovery codes, signs out all their sessions, and forces 2FA re-enrolment at next login.",
+                                                action: `/admin/doctors/${doc.user_id}/reset-2fa`,
+                                                csrf_token: csrf_token
+                                            }) %>
+                                        <% } %>
+
+                                        <button
+                                            type="button"
+                                            class="btn btn-sm btn-secondary"
+                                            data-dialog-open="resetDocPwDialog_<%= doc.user_id %>"
+                                        >
+                                            Temp Password
+                                        </button>
+                                        <dialog id="resetDocPwDialog_<%= doc.user_id %>" class="modal-dialog-native text-start">
+                                            <div class="modal-dialog-body">
+                                                <h3 class="h4 mb-1">Reset Doctor Password</h3>
+                                                <p class="small text-muted mb-3">
+                                                    Issue a temporary password for <strong><%= doc.full_name %></strong>. All active sessions will be signed out and the doctor must set a new password at next login.
+                                                </p>
+                                                <form method="post" action="/admin/users/<%= doc.user_id %>/reset-password">
+                                                    <input type="hidden" name="csrf_token" value="<%= csrf_token %>">
+                                                    <div class="form-group mb-3">
+                                                        <label for="reset_doc_pw_<%= doc.user_id %>" class="form-label">Temporary Password (min 12 chars)</label>
+                                                        <input
+                                                            type="password"
+                                                            class="form-control"
+                                                            id="reset_doc_pw_<%= doc.user_id %>"
+                                                            name="temporary_password"
+                                                            minlength="12"
+                                                            required
+                                                        >
+                                                    </div>
+                                                    <div class="d-flex justify-content-end gap-2">
+                                                        <button type="button" class="btn btn-secondary btn-sm" data-dialog-close>Cancel</button>
+                                                        <button type="submit" class="btn btn-primary btn-sm">Set Temp Password</button>
+                                                    </div>
+                                                </form>
+                                            </div>
+                                        </dialog>
+
+                                        <% if (doc.is_active === 1) { %>
+                                            <%- include("components/confirm_button", {
+                                                dialog_id: `toggleDocDialog_${doc.user_id}`,
+                                                button_label: "Deactivate",
+                                                button_class: "btn btn-sm btn-secondary",
+                                                dialog_title: `Deactivate ${doc.full_name}?`,
+                                                dialog_message: "Deactivating this doctor immediately revokes all active sessions and prevents signing in or retrieving patient records.",
+                                                action: `/admin/doctors/${doc.user_id}/toggle`,
+                                                csrf_token: csrf_token
+                                            }) %>
+                                        <% } else { %>
+                                            <form method="post" action="/admin/doctors/<%= doc.user_id %>/toggle" class="d-inline">
+                                                <input type="hidden" name="csrf_token" value="<%= csrf_token %>">
+                                                <button type="submit" class="btn btn-sm btn-primary">Activate</button>
+                                            </form>
+                                        <% } %>
+                                    </div>
                                 </td>
                             </tr>
                             <% }); %>
@@ -420,6 +474,40 @@
                                                     <div class="d-flex justify-content-end gap-2">
                                                         <button type="button" class="btn btn-secondary btn-sm" data-dialog-close>Cancel</button>
                                                         <button type="submit" class="btn btn-primary btn-sm">Create Login</button>
+                                                    </div>
+                                                </form>
+                                            </div>
+                                        </dialog>
+                                        <% } else if (pt.portal_user_id) { %>
+                                        <button
+                                            type="button"
+                                            class="btn btn-sm btn-secondary"
+                                            data-dialog-open="resetPatPwDialog_<%= pt.portal_user_id %>"
+                                        >
+                                            Temp Password
+                                        </button>
+                                        <dialog id="resetPatPwDialog_<%= pt.portal_user_id %>" class="modal-dialog-native text-start">
+                                            <div class="modal-dialog-body">
+                                                <h3 class="h4 mb-1">Reset Patient Portal Password</h3>
+                                                <p class="small text-muted mb-3">
+                                                    Issue a temporary password for <strong><%= pt.full_name %></strong> (<code><%= pt.portal_email %></code>). All active sessions will be signed out and the patient must choose a new password on next sign-in.
+                                                </p>
+                                                <form method="post" action="/admin/users/<%= pt.portal_user_id %>/reset-password">
+                                                    <input type="hidden" name="csrf_token" value="<%= csrf_token %>">
+                                                    <div class="form-group mb-3">
+                                                        <label for="reset_pat_pw_<%= pt.portal_user_id %>" class="form-label">Temporary Password (min 12 chars)</label>
+                                                        <input
+                                                            type="password"
+                                                            class="form-control"
+                                                            id="reset_pat_pw_<%= pt.portal_user_id %>"
+                                                            name="temporary_password"
+                                                            minlength="12"
+                                                            required
+                                                        >
+                                                    </div>
+                                                    <div class="d-flex justify-content-end gap-2">
+                                                        <button type="button" class="btn btn-secondary btn-sm" data-dialog-close>Cancel</button>
+                                                        <button type="submit" class="btn btn-primary btn-sm">Set Temp Password</button>
                                                     </div>
                                                 </form>
                                             </div>

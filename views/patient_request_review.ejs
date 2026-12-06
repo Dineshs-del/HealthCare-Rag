@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Review Doctor Access Request | Patient Portal</title>
+    <link rel="stylesheet" href="/static/css/app.css">
+</head>
+<body>
+<%- include("partials/navbar", {
+    user,
+    csrf_token,
+    active_nav: "patient_requests"
+}) %>
+
+<nav class="breadcrumb-bar" aria-label="Breadcrumb">
+    <ol class="breadcrumb-list">
+        <li class="breadcrumb-item"><a href="/patient">Patient Portal</a></li>
+        <li class="breadcrumb-item"><a href="/patient/requests">Doctor Access Requests</a></li>
+        <li class="breadcrumb-item" aria-current="page">Review Request</li>
+    </ol>
+</nav>
+
+<header class="page-header">
+    <div>
+        <div class="page-header-kicker">Patient Portal &middot; Review Access Request</div>
+        <h1 class="page-header-title">
+            <% if (request_view) { %>
+                Access Request #<%= request_view.id %> from <%= request_view.doctor_name %>
+            <% } else { %>
+                Review Access Request
+            <% } %>
+        </h1>
+        <p class="page-header-subtitle">
+            You decide whether to approve or deny, which specific records or saved group to share, and whether to reduce the permission level or shorten the duration.
+        </p>
+    </div>
+    <div class="page-header-actions">
+        <a href="/patient/requests" class="btn btn-secondary">Back to Requests</a>
+    </div>
+</header>
+
+<% if (message) { %>
+<div class="alert alert-info mb-4" role="status">
+    <div class="alert-body"><%= message %></div>
+    <button type="button" class="btn btn-sm btn-ghost" data-alert-dismiss aria-label="Dismiss">&times;</button>
+</div>
+<% } %>
+
+<% if (error) { %>
+<div class="alert alert-danger mb-4" role="alert">
+    <div class="alert-body"><%= error %></div>
+</div>
+<% } %>
+
+<% if (request_view) { %>
+<section class="card-surface mb-4">
+    <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-3">
+        <div>
+            <h2 class="h4 mb-1">What the Doctor Is Asking For</h2>
+            <div class="small text-muted">
+                <strong><%= request_view.doctor_name %></strong> (<%= request_view.doctor_specialty %>) &middot; <strong><%= request_view.hospital_name %></strong>
+            </div>
+        </div>
+        <%- include("components/status_pill", { status: request_view.status, label: request_view.status_label }) %>
+    </div>
+
+    <div class="row g-3 small mb-3">
+        <div class="col-md-6">
+            <strong>Requested Permission:</strong>
+            <div><%= request_view.requested_permission_label %></div>
+        </div>
+        <div class="col-md-6">
+            <strong>Requested Duration:</strong>
+            <div>Up to <%= request_view.requested_duration_days %> days</div>
+        </div>
+        <div class="col-md-6">
+            <strong>Requested On (UTC):</strong>
+            <div><code><%= request_view.created_at %></code></div>
+        </div>
+        <div class="col-md-6">
+            <strong>Request Expires (UTC):</strong>
+            <div><code><%= request_view.expires_at %></code></div>
+        </div>
+    </div>
+
+    <div class="p-3 border rounded" style="background-color: var(--bg-surface-subtle);">
+        <div class="small fw-semibold text-muted mb-1">Doctor's Stated Purpose:</div>
+        <div><%= request_view.purpose %></div>
+    </div>
+</section>
+
+<% if (request_view.status !== "pending") { %>
+<section class="card-surface mb-4" role="status">
+    <h2 class="h4 mb-2">Request Status: <%= request_view.status_label %></h2>
+    <% if (request_view.status === "expired") { %>
+        <p class="mb-2">This access request expired after 7 days without a response and can no longer be approved or denied.</p>
+    <% } else if (request_view.status === "cancelled") { %>
+        <p class="mb-2">This access request was cancelled and can no longer be approved or denied.</p>
+    <% } else if (request_view.status === "approved") { %>
+        <p class="mb-2">
+            You approved this request on <code><%= request_view.responded_at %></code>. You can view or revoke any of the resulting consents at any time on your <a href="/patient/consents" class="fw-semibold">My Consents</a> page.
+        </p>
+    <% } else if (request_view.status === "denied") { %>
+        <p class="mb-2">
+            You denied this request on <code><%= request_view.responded_at %></code>. No access was granted to your records.
+        </p>
+    <% } %>
+
+    <% if (request_view.response_note) { %>
+    <p class="small text-muted mb-0">
+        <strong>Your response note:</strong> <%= request_view.response_note %>
+    </p>
+    <% } %>
+</section>
+<% } else { %>
+<div class="row g-4">
+    <div class="col-lg-8">
+        <section class="card-surface mb-4">
+            <h2 class="h4 mb-1">Approve Request (Customise Your Consent)</h2>
+            <p class="small text-muted mb-3">
+                No records are preselected. Choose specific records manually, or quickly apply a saved Record Group or filter below before approving.
+            </p>
+
+            <form
+                method="post"
+                action="/patient/requests/<%= request_view.id %>/approve"
+                id="requestApproveForm"
+                data-groups="<%= JSON.stringify(typeof groups !== 'undefined' ? groups : []) %>"
+            >
+                <input type="hidden" name="csrf_token" value="<%= csrf_token %>">
+
+                <fieldset class="form-group mb-4">
+                    <legend class="form-label fw-semibold mb-2">1. Select Which Records to Share (At least 1 required)</legend>
+
+                    <% if (records.length === 0) { %>
+                        <div class="alert alert-warning mb-0">
+                            <div class="alert-body">
+                                You currently have no active medical records available to share.
+                            </div>
+                        </div>
+                    <% } else { %>
+                        <div class="card-surface mb-3" style="background-color: var(--bg-surface-subtle);">
+                            <div class="small fw-semibold mb-2">Quick Selection Method</div>
+                            <div class="d-flex flex-wrap gap-3 mb-3">
+                                <label class="small d-flex align-items-center gap-1" style="cursor: pointer;">
+                                    <input type="radio" name="selection_mode" value="manual" checked>
+                                    <span>Individual records</span>
+                                </label>
+                                <label class="small d-flex align-items-center gap-1" style="cursor: pointer;">
+                                    <input type="radio" name="selection_mode" value="group">
+                                    <span>Saved Record Group (<%= typeof groups !== "undefined" ? groups.length : 0 %>)</span>
+                                </label>
+                                <label class="small d-flex align-items-center gap-1" style="cursor: pointer;">
+                                    <input type="radio" name="selection_mode" value="filter">
+                                    <span>Filter by type / hospital / date</span>
+                                </label>
+                            </div>
+
+                            <div id="reqModePanelGroup" class="d-none mb-2">
+                                <% if (typeof groups !== "undefined" && groups.length > 0) { %>
+                                <div class="d-flex flex-wrap align-items-end gap-2">
+                                    <div class="flex-grow-1">
+                                        <label for="req_group_id" class="form-label small fw-semibold">Choose Record Group</label>
+                                        <select id="req_group_id" name="group_id" class="form-select">
+                                            <% for (const g of groups) { %>
+                                            <option value="<%= g.id %>"><%= g.name %> (<%= g.record_count %> record<%= g.record_count === 1 ? "" : "s" %>)</option>
+                                            <% } %>
+                                        </select>
+                                    </div>
+                                    <button type="button" class="btn btn-sm btn-secondary" id="applyReqGroupBtn">
+                                        Select Group Records
+                                    </button>
+                                </div>
+                                <% } else { %>
+                                <div class="small text-muted">
+                                    No saved Record Groups yet. <a href="/patient/groups">Create a group</a> or pick records below.
+                                </div>
+                                <% } %>
+                            </div>
+
+                            <div id="reqModePanelFilter" class="d-none mb-2">
+                                <div class="row g-2 mb-2">
+                                    <div class="col-md-3">
+                                        <label for="req_filter_record_type" class="form-label small">Type</label>
+                                        <select id="req_filter_record_type" name="filter_record_type" class="form-select">
+                                            <option value="all" selected>All types</option>
+                                            <% for (const dt of (typeof record_types !== "undefined" ? record_types : [])) { %>
+                                            <option value="<%= dt %>"><%= dt.replace(/_/g, " ") %></option>
+                                            <% } %>
+                                        </select>
+                                    </div>
+                                    <div class="col-md-3">
+                                        <label for="req_filter_hospital_id" class="form-label small">Hospital</label>
+                                        <select id="req_filter_hospital_id" name="filter_hospital_id" class="form-select">
+                                            <option value="" selected>Any hospital</option>
+                                            <% for (const h of (typeof hospitals !== "undefined" ? hospitals : [])) { %>
+                                            <option value="<%= h.hospital_id %>"><%= h.hospital_name %></option>
+                                            <% } %>
+                                        </select>
+                                    </div>
+                                    <div class="col-md-3">
+                                        <label for="req_filter_date_from" class="form-label small">Date From</label>
+                                        <input type="date" id="req_filter_date_from" name="filter_date_from" class="form-control">
+                                    </div>
+                                    <div class="col-md-3">
+                                        <label for="req_filter_date_to" class="form-label small">Date To</label>
+                                        <input type="date" id="req_filter_date_to" name="filter_date_to" class="form-control">
+                                    </div>
+                                </div>
+                                <button type="button" class="btn btn-sm btn-secondary" id="applyReqFilterBtn">
+                                    Select Matching Records
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="d-flex flex-column gap-2">
+                            <% records.forEach(function(rec) { %>
+                            <% const isChecked = selected_record_ids.includes(rec.record_id); %>
+                            <label
+                                class="border rounded p-3 d-flex align-items-start gap-2"
+                                style="background-color: var(--bg-surface-subtle); cursor: pointer;"
+                                data-req-record-row
+                                data-record-id="<%= rec.record_id %>"
+                                data-record-type="<%= rec.record_type %>"
+                                data-hospital-id="<%= rec.hospital_id %>"
+                                data-record-date="<%= rec.record_date || '' %>"
+                            >
+                                <input
+                                    type="checkbox"
+                                    name="record_ids"
+                                    value="<%= rec.record_id %>"
+                                    class="mt-1"
+                                    data-req-record-checkbox
+                                    <%= isChecked ? "checked" : "" %>
+                                >
+                                <div>
+                                    <div class="fw-semibold"><%= rec.record_title %></div>
+                                    <div class="small text-muted">
+                                        Date: <code><%= rec.record_date || "—" %></code> &middot;
+                                        Hospital: <strong><%= rec.hospital_name %></strong> &middot;
+                                        Type: <%= rec.record_type %>
+                                    </div>
+                                </div>
+                            </label>
+                            <% }); %>
+                        </div>
+                    <% } %>
+                </fieldset>
+
+                <fieldset class="form-group mb-4">
+                    <legend class="form-label fw-semibold mb-2">
+                        2. Choose Permission Level (May be lower than requested, never higher)
+                    </legend>
+                    <div class="d-flex flex-column gap-2">
+                        <label class="border rounded p-3 d-flex align-items-start gap-2" style="background-color: var(--bg-surface-subtle); cursor: pointer;">
+                            <input
+                                type="radio"
+                                name="permission"
+                                value="view"
+                                class="mt-1"
+                                <%= chosen_permission === "view" ? "checked" : "" %>
+                                required
+                            >
+                            <div>
+                                <div class="fw-semibold">View Only — Read the selected records</div>
+                                <div class="small text-muted">
+                                    Doctor can read the selected records, run keyword search, view timelines, and inspect contradiction flags. AI analysis is disabled.
+                                </div>
+                            </div>
+                        </label>
+
+                        <% if (request_view.requested_permission === "view_and_analyze") { %>
+                        <label class="border rounded p-3 d-flex align-items-start gap-2" style="background-color: var(--bg-surface-subtle); cursor: pointer;">
+                            <input
+                                type="radio"
+                                name="permission"
+                                value="view_and_analyze"
+                                class="mt-1"
+                                <%= chosen_permission === "view_and_analyze" ? "checked" : "" %>
+                                required
+                            >
+                            <div>
+                                <div class="fw-semibold">View &amp; Analyze — Read the selected records and also allow AI analysis</div>
+                                <div class="small text-muted">
+                                    Doctor can also generate de-identified, citation-grounded AI summaries from the selected records.
+                                </div>
+                            </div>
+                        </label>
+                        <% } else { %>
+                        <div class="small text-muted">
+                            <em>Note: Because the doctor requested View Only, View &amp; Analyze cannot be selected for this request.</em>
+                        </div>
+                        <% } %>
+                    </div>
+                </fieldset>
+
+                <div class="form-group mb-4">
+                    <label for="valid_until" class="form-label fw-semibold">
+                        3. Choose Consent End Date &amp; Time in UTC (May be shorter than requested, never longer)
+                    </label>
+                    <input
+                        type="datetime-local"
+                        id="valid_until"
+                        name="valid_until"
+                        class="form-control"
+                        value="<%= chosen_valid_until %>"
+                        min="<%= min_valid_until %>"
+                        max="<%= max_valid_until %>"
+                        required
+                    >
+                    <div class="form-text">
+                        Maximum end date allowed by this request (<%= request_view.requested_duration_days %> days from now): <code><%= max_valid_until %> UTC</code>.
+                    </div>
+                </div>
+
+                <div class="form-group mb-4">
+                    <label for="approve_response_note" class="form-label fw-semibold">
+                        4. Optional Note to Doctor (Max <%= max_note_length %> characters)
+                    </label>
+                    <textarea
+                        id="approve_response_note"
+                        name="response_note"
+                        class="form-control"
+                        rows="2"
+                        maxlength="<%= max_note_length %>"
+                        placeholder="Optional note shown to the doctor (not stored in the system audit log)..."
+                    ><%= response_note %></textarea>
+                </div>
+
+                <div class="alert alert-info mb-3" role="status">
+                    <div class="alert-body small">
+                        <strong>Approval Summary:</strong>
+                        <span id="reqSummaryCount" class="tabular-nums"><%= selected_record_ids.length %> record<%= selected_record_ids.length === 1 ? "" : "s" %> selected</span>
+                        &middot; Permission: <strong id="reqSummaryPermission"><%= chosen_permission === "view_and_analyze" ? "View & Analyze" : "View Only" %></strong>
+                        &middot; Until: <code id="reqSummaryUntil"><%= chosen_valid_until %></code> UTC
+                    </div>
+                </div>
+
+                <button
+                    type="submit"
+                    class="btn btn-primary"
+                    <%= records.length === 0 ? "disabled" : "" %>
+                    data-loading-text="Approving..."
+                >
+                    Approve &amp; Grant Consent on Selected Records
+                </button>
+            </form>
+        </section>
+    </div>
+
+    <div class="col-lg-4">
+        <section class="card-surface">
+            <h2 class="h4 mb-1">Deny Request</h2>
+            <p class="small text-muted mb-3">
+                Denying creates zero consents and grants no access. A 24-hour cooldown prevents the same doctor from re-requesting immediately. No reason is required.
+            </p>
+
+            <form method="post" action="/patient/requests/<%= request_view.id %>/deny">
+                <input type="hidden" name="csrf_token" value="<%= csrf_token %>">
+
+                <div class="form-group mb-3">
+                    <label for="deny_response_note" class="form-label">Optional Reason / Note (Max <%= max_note_length %> chars)</label>
+                    <textarea
+                        id="deny_response_note"
+                        name="response_note"
+                        class="form-control"
+                        rows="2"
+                        maxlength="<%= max_note_length %>"
+                        placeholder="Optional (you do not need to give a reason to deny)..."
+                    ><%= response_note %></textarea>
+                </div>
+
+                <button type="submit" class="btn btn-outline-danger w-100" data-loading-text="Denying...">
+                    Deny Request
+                </button>
+            </form>
+        </section>
+    </div>
+</div>
+<% } %>
+<% } %>
+
+<%- include("partials/footer") %>
+</body>
+</html>

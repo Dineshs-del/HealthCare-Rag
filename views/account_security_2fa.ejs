@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Two-Factor Authentication (2FA) | Healthcare RAG Platform</title>
+    <link rel="stylesheet" href="/static/css/app.css">
+</head>
+<body>
+    <%- include("partials/navbar", { user, csrf_token, active_nav: "account_security_2fa" }) %>
+
+    <nav class="breadcrumb-bar" aria-label="Breadcrumb">
+        <ol class="breadcrumb-list">
+            <li class="breadcrumb-item"><a href="/account/security">Account Security</a></li>
+            <li class="breadcrumb-item" aria-current="page">Two-Factor Authentication</li>
+        </ol>
+    </nav>
+
+    <header class="page-header">
+        <div>
+            <div class="page-header-kicker">Account Security &middot; RFC 6238 TOTP</div>
+            <h1 class="page-header-title">Two-Factor Authentication (2FA)</h1>
+            <p class="page-header-subtitle">
+                Protect your account with time-based 6-digit verification codes (HMAC-SHA1, 30-second window) from an authenticator app.
+            </p>
+        </div>
+        <% if (!is_mandatory_for_role || user.totp_enabled) { %>
+        <div class="page-header-actions">
+            <a href="/account/security" class="btn btn-secondary">Back to Security</a>
+        </div>
+        <% } %>
+    </header>
+
+    <% if (message) { %>
+    <div class="alert alert-info mb-4" role="status">
+        <div class="alert-body"><%= message %></div>
+        <button type="button" class="btn btn-sm btn-ghost" data-alert-dismiss aria-label="Dismiss message">&times;</button>
+    </div>
+    <% } %>
+
+    <% if (error) { %>
+    <div class="alert alert-danger mb-4" role="alert">
+        <div class="alert-body"><%= error %></div>
+    </div>
+    <% } %>
+
+    <% if (one_time_recovery_codes && one_time_recovery_codes.length > 0) { %>
+    <section class="card-surface mb-4" style="border-left: 4px solid var(--brand-primary);">
+        <h2 class="h4 mb-2">Save Your 10 One-Time Recovery Codes Now</h2>
+        <p class="text-muted small mb-3">
+            Each code below can be used <strong>once</strong> if you lose access to your authenticator app. They are hashed with scrypt and will <strong>never be shown again</strong> after you leave or refresh this page.
+        </p>
+        <div class="row g-2 mb-3">
+            <% for (const code of one_time_recovery_codes) { %>
+            <div class="col-6 col-md-3 col-lg-2">
+                <div class="p-2 rounded border text-center fw-semibold" style="background-color: var(--bg-surface-subtle);">
+                    <code><%= code %></code>
+                </div>
+            </div>
+            <% } %>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+            <% if (user.role === "admin") { %>
+            <a href="/admin" class="btn btn-primary">Continue to Admin Dashboard</a>
+            <% } else if (user.role === "doctor") { %>
+            <a href="/doctor" class="btn btn-primary">Continue to Doctor Workspace</a>
+            <% } else if (user.role === "patient") { %>
+            <a href="/patient" class="btn btn-primary">Continue to Patient Portal</a>
+            <% } else { %>
+            <a href="/dashboard" class="btn btn-primary">Continue to Dashboard</a>
+            <% } %>
+        </div>
+    </section>
+    <% } %>
+
+    <% if (user.totp_enabled) { %>
+    <section class="card-surface mb-4">
+        <div class="d-flex justify-content-between align-items-start flex-wrap gap-3">
+            <div>
+                <div class="d-flex align-items-center gap-2 mb-2">
+                    <h2 class="h4 mb-0">Two-Factor Authentication Status</h2>
+                    <%- include("components/status_pill", { status: "active", label: "Enabled" }) %>
+                </div>
+                <p class="small text-muted mb-1">
+                    Enrolled at: <code><%= user.totp_enrolled_at || "Active" %></code>
+                </p>
+                <p class="small text-muted mb-0">
+                    Unused one-time recovery codes remaining: <strong><%= user.recovery_codes_remaining %></strong>
+                </p>
+            </div>
+            <div>
+                <% if (is_mandatory_for_role) { %>
+                    <span class="small text-muted">Mandatory for doctors and hospital administrators. Ask an administrator to reset 2FA if you lost your device.</span>
+                <% } else { %>
+                    <%- include("components/confirm_button", {
+                        dialog_id: "disable-2fa-dialog",
+                        button_label: "Disable 2FA",
+                        button_class: "btn btn-sm btn-outline-danger",
+                        dialog_title: "Disable Two-Factor Authentication?",
+                        dialog_message: "Disabling 2FA reduces your account protection and removes your saved recovery codes. Step-up verification is required.",
+                        action: "/account/security/2fa/disable",
+                        csrf_token: csrf_token
+                    }) %>
+                <% } %>
+            </div>
+        </div>
+    </section>
+    <% } else if (setup_data) { %>
+    <div class="row g-4">
+        <div class="col-lg-7">
+            <section class="card-surface">
+                <h2 class="h4 mb-2">Step 1: Add Secret to Your Authenticator App</h2>
+                <p class="small text-muted mb-3">
+                    Add a new TOTP account in Google Authenticator, Microsoft Authenticator, 1Password, or any RFC 6238 authenticator app using the manual setup key or <code>otpauth://</code> URI below.
+                </p>
+
+                <div class="p-3 rounded border mb-3" style="background-color: var(--bg-surface-subtle);">
+                    <div class="small text-muted mb-1">Manual Entry Secret (Base32)</div>
+                    <div class="fs-5 fw-semibold mb-2"><code><%= setup_data.manualEntrySecret %></code></div>
+                    <div class="small text-muted">Account: <code><%= user.email %></code> &middot; Period: <code>30s</code> &middot; Digits: <code>6</code> &middot; Algorithm: <code>SHA1</code></div>
+                </div>
+
+                <div class="form-group mb-3">
+                    <label for="otpauth_uri" class="form-label"><code>otpauth://</code> Provisioning URI</label>
+                    <input
+                        type="text"
+                        class="form-control"
+                        id="otpauth_uri"
+                        value="<%= setup_data.otpauthUri %>"
+                        readonly
+                    >
+                    <div class="form-text">
+                        Note: No QR code image is generated because external QR CDNs and extra QR packages are disallowed; use the manual Base32 secret or <code>otpauth://</code> URI above.
+                    </div>
+                </div>
+
+                <a href="/account/security/2fa?regenerate=1" class="btn btn-sm btn-secondary">Generate New Secret</a>
+            </section>
+        </div>
+
+        <div class="col-lg-5">
+            <section class="card-surface">
+                <h2 class="h4 mb-2">Step 2: Verify Code to Enable</h2>
+                <p class="small text-muted mb-3">
+                    Enter the current 6-digit code displayed by your authenticator app to confirm enrolment and generate your 10 one-time recovery codes.
+                </p>
+
+                <form method="post" action="/account/security/2fa/enable">
+                    <input type="hidden" name="csrf_token" value="<%= csrf_token %>">
+
+                    <div class="form-group mb-4">
+                        <label for="totp_code" class="form-label">6-Digit Authenticator Code</label>
+                        <input
+                            type="text"
+                            class="form-control"
+                            id="totp_code"
+                            name="code"
+                            placeholder="123456"
+                            autocomplete="one-time-code"
+                            inputmode="numeric"
+                            required
+                        >
+                    </div>
+
+                    <button type="submit" class="btn btn-primary w-100" data-loading-text="Verifying &amp; Enabling...">
+                        Verify &amp; Enable 2FA
+                    </button>
+                </form>
+            </section>
+        </div>
+    </div>
+    <% } %>
+
+    <%- include("partials/footer") %>
+</body>
+</html>
